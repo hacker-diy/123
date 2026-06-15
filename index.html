@@ -1,0 +1,2082 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Lock Screen</title>
+<meta name="application-name" content="PinCode">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PinCode">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+body { width:100vw; height:100vh; overflow:hidden; font-family:-apple-system,'SF Pro Display',sans-serif; background:#000; }
+.wallpaper { position:absolute; width:100%; height:100%; background:#000; background-size:cover; background-position:center; z-index:0; transition:background 0.4s ease; }
+#bgInput { display:none; }
+.status-bar { position:absolute; top:0; left:0; right:0; height:50px; z-index:300; display:none; align-items:center; justify-content:space-between; padding:0 26px; pointer-events:none; }
+.status-time { color:white; font-size:17px; font-weight:600; letter-spacing:0.3px; font-family:-apple-system,'SF Pro Display','SF Pro Text',sans-serif; }
+.status-icons { display:flex; align-items:center; gap:7px; }
+.status-icons svg { display:block; }
+.status-icons svg path, .status-icons svg rect { fill:#fff; }
+
+/* ===== НОВАЯ БАТАРЕЯ В СТИЛЕ iOS ===== */
+.battery-box { display:flex; align-items:center; }
+.batt-shell {
+  position:relative;
+  width:27px; height:13px;
+  border:1px solid rgba(255,255,255,0.5);
+  border-radius:4px;
+  box-sizing:border-box;
+  padding:1.5px;
+  background:transparent;          /* пустая область прозрачная */
+}
+.batt-shell::after {                /* штырёк-терминал справа */
+  content:'';
+  position:absolute;
+  right:-3px; top:50%;
+  transform:translateY(-50%);
+  width:1.8px; height:5px;
+  background:rgba(255,255,255,0.5);
+  border-radius:0 2px 2px 0;
+}
+.batt-fill {
+  position:absolute;
+  left:1.5px; top:1.5px; bottom:1.5px;
+  border-radius:2px;
+  background:#fff;                  /* белая заливка по объёму заряда */
+  transition:width 0.4s ease, background 0.4s ease;
+  z-index:1;
+}
+.batt-fill.low { background:#ff3b30; }
+.batt-fill.charging { background:#30d158; }
+.battery-label {                    /* цифра поверх заливки, тёмная */
+  position:absolute;
+  left:0; right:3px; top:0; bottom:0;
+  z-index:2;
+  display:flex; align-items:center; justify-content:center;
+  font-size:8px; font-weight:500; letter-spacing:-0.3px;
+  font-family:-apple-system,'SF Pro Display','SF Pro Text',sans-serif;
+  color:#000;                       /* тёмная цифра для контраста с белым */
+}
+.battery-label.light { color:#fff; } /* если заряд мал — цифра белая (видна на тёмном фоне) */
+
+.lock-screen { position:relative; width:100%; height:100%; z-index:2; display:flex; flex-direction:column; align-items:center; }
+.top-label { margin-top:22%; text-align:center; color:white; font-size:16px; font-weight:400; line-height:1.5; text-shadow:0 1px 6px rgba(0,0,0,0.5); padding:0 40px; }
+.dots-container { display:flex; gap:18px; margin-top:18px; height:14px; align-items:center; }
+.dot { width:13px; height:13px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.85); background:transparent; transition:all 0.15s ease; }
+.dot.filled { background:white; border-color:white; animation:dotPop 0.15s ease; }
+@keyframes dotPop { 0%{transform:scale(0.8);} 50%{transform:scale(1.2);} 100%{transform:scale(1);} }
+.wrong-animation { animation:wrongShake 0.5s ease; }
+@keyframes wrongShake { 0%,100%{transform:translateX(0);} 15%{transform:translateX(-10px);} 30%{transform:translateX(10px);} 45%{transform:translateX(-8px);} 60%{transform:translateX(8px);} 75%{transform:translateX(-4px);} 90%{transform:translateX(4px);} }
+.passcode-section { position:absolute; bottom:0; width:100%; display:flex; flex-direction:column; align-items:center; }
+.keyboard { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; width:92%; max-width:340px; justify-items:center; }
+.key { display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; aspect-ratio:1; border-radius:50%; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.25); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:white; cursor:pointer; position:relative; overflow:hidden; max-width:var(--key-size,96px); max-height:var(--key-size,96px); margin:0 auto; transition:background 0.1s ease; text-align:center; }
+.key:active { background:rgba(255,255,255,0.35); transform:scale(0.94); }
+.key-number { font-size:calc(var(--key-size,96px)*0.33); font-weight:300; line-height:1; pointer-events:none; }
+.key-letters { font-size:8px; font-weight:400; letter-spacing:1px; opacity:0.65; margin-top:2px; pointer-events:none; text-align:center; line-height:1.4; }
+.bottom-row { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; width:92%; max-width:340px; padding:12px 0 36px; align-items:center; }
+.btn-sos, .btn-cancel { color:white; font-size:17px; font-weight:400; background:transparent; border:none; cursor:pointer; padding:10px 0; opacity:0.9; letter-spacing:0.2px; display:flex; align-items:center; justify-content:center; }
+.btn-sos:active, .btn-cancel:active { opacity:0.4; }
+.key-zero { display:flex; flex-direction:column; align-items:center; justify-content:center; width:100%; aspect-ratio:1; border-radius:50%; max-width:var(--key-size,96px); max-height:var(--key-size,96px); margin:0 auto; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.25); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); color:white; cursor:pointer; transition:background 0.1s ease; }
+.key-zero:active { background:rgba(255,255,255,0.35); transform:scale(0.94); }
+.key-zero .key-number { font-size:calc(var(--key-size,96px)*0.33); font-weight:300; pointer-events:none; }
+
+.unlock-screen { position:absolute; inset:0; width:100%; height:100%; z-index:100; display:none; }
+.unlock-screen.show { display:block; animation:unlockAnim 0.5s ease forwards; }
+@keyframes unlockAnim { 0%{opacity:0;transform:scale(1.04);} 100%{opacity:1;transform:scale(1);} }
+
+.settings-overlay { position:absolute; inset:0; z-index:200; background:rgba(0,0,0,0.78); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); display:none; flex-direction:column; padding:50px 22px 30px; overflow-y:auto; }
+.settings-overlay.show { display:flex; animation:settingsAnim 0.3s ease forwards; }
+@keyframes settingsAnim { 0%{opacity:0;transform:translateY(20px);} 100%{opacity:1;transform:translateY(0);} }
+.settings-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:24px; }
+.settings-title { color:white; font-size:24px; font-weight:600; }
+.settings-close { color:white; font-size:16px; background:rgba(255,255,255,0.15); border:none; padding:8px 16px; border-radius:20px; cursor:pointer; }
+.settings-close:active { opacity:0.5; }
+.settings-block { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12); border-radius:16px; padding:16px; margin-bottom:16px; }
+.settings-block-title { color:white; font-size:15px; font-weight:600; margin-bottom:12px; opacity:0.9; }
+.size-slider { width:100%; -webkit-appearance:none; height:6px; border-radius:3px; background:rgba(255,255,255,0.25); outline:none; }
+.size-slider::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:white; cursor:pointer; }
+.size-slider::-moz-range-thumb { width:22px; height:22px; border-radius:50%; background:white; border:none; cursor:pointer; }
+.size-value { color:white; font-size:13px; opacity:0.7; margin-top:8px; text-align:center; }
+.option-row { display:flex; gap:8px; flex-wrap:wrap; }
+.option-btn { flex:1; min-width:80px; color:white; font-size:14px; background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); padding:12px 10px; border-radius:12px; cursor:pointer; text-align:center; transition:all 0.15s ease; }
+.option-btn.active { background:rgba(255,255,255,0.9); color:#16213e; font-weight:600; }
+.option-btn:active { transform:scale(0.96); }
+.bg-pick-btn { width:100%; color:white; font-size:15px; background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.25); padding:14px; border-radius:12px; cursor:pointer; }
+.bg-pick-btn:active { opacity:0.6; }
+.settings-hint { color:white; opacity:0.45; font-size:12px; text-align:center; margin-top:8px; }
+body.style-android .keyboard { gap:18px; }
+body.style-android .bottom-row { gap:18px; }
+body.style-android .key, body.style-android .key-zero { border-radius:50%; background:rgba(255,255,255,0.08); border:none; }
+body.style-android .top-label { font-size:14px; opacity:0.85; }
+body.style-android .dot { width:11px; height:11px; }
+body.style-android .btn-sos, body.style-android .btn-cancel { font-size:15px; text-transform:uppercase; letter-spacing:1px; }
+
+#phone { position:relative; width:100%; height:100%; background:#000 url('https://images.unsplash.com/photo-1532693322450-2cb5c511067d?auto=format&fit=crop&w=800&q=80') center/cover no-repeat; overflow:hidden; color:#fff; display:flex; flex-direction:column; }
+#grid { flex:1; display:flex; flex-direction:column; gap:14px; padding:62px 16px 0; overflow-y:auto; }
+.row { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; align-items:start; }
+.cell { position:relative; display:flex; flex-direction:column; align-items:center; cursor:grab; }
+.cell:active { transform:scale(0.92); }
+.icon { width:62px; height:62px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:30px; color:#fff; overflow:hidden; box-shadow:0 2px 6px rgba(0,0,0,0.3); }
+.icon img { width:100%; height:100%; object-fit:cover; }
+.folder { width:62px; height:62px; border-radius:15px; background:rgba(20,20,20,0.55); backdrop-filter:blur(8px); display:grid; grid-template-columns:repeat(3,1fr); grid-template-rows:repeat(3,1fr); gap:2.5px; padding:5px; box-shadow:0 2px 6px rgba(0,0,0,0.3); }
+.folder .mini { border-radius:4px; font-size:8px; display:flex; align-items:center; justify-content:center; overflow:hidden; color:#fff; }
+.folder .mini img { width:100%; height:100%; object-fit:cover; }
+.label { margin-top:5px; font-size:12px; text-align:center; text-shadow:0 1px 3px rgba(0,0,0,0.6); max-width:74px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.badge { position:absolute; top:-6px; right:6px; z-index:3; min-width:20px; height:20px; padding:0 5px; background:#ff3b30; border-radius:12px; border:1.5px solid #000; color:#fff; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+.attempt-badge { background:#ff3b30; top:-6px; right:6px; left:auto; }
+#phone.no-badges .badge { display:none !important; }
+.tools { display:none; position:absolute; bottom:22px; gap:3px; z-index:4; }
+#phone.edit .tools { display:flex; }
+#phone.edit .cell:not(.widget-cell) { animation:wiggle 0.3s infinite alternate; }
+#phone.edit #folderBox .cell { animation:wiggle 0.3s infinite alternate; }
+@keyframes wiggle { from { transform:rotate(-1.2deg); } to { transform:rotate(1.2deg); } }
+.tools button { width:20px; height:20px; border:none; border-radius:50%; background:rgba(34,34,34,0.85); color:#fff; font-size:11px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+.add-cell { width:62px; height:62px; border-radius:15px; border:2px dashed rgba(255,255,255,0.4); color:rgba(255,255,255,0.5); font-size:28px; display:none; align-items:center; justify-content:center; cursor:pointer; }
+#phone.edit .add-cell { display:flex; }
+#phone.choosing-trigger .cell, #phone.choosing-attempt .cell, #phone.choosing-lock .cell { cursor:pointer; }
+#phone.choosing-trigger::after { content:'Нажмите на иконку для назначения'; position:absolute; top:50px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); padding:10px 18px; border-radius:14px; font-size:14px; z-index:60; white-space:nowrap; }
+#phone.choosing-attempt::after { content:'Выберите иконку для попытки'; position:absolute; top:50px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); padding:10px 18px; border-radius:14px; font-size:14px; z-index:60; white-space:nowrap; }
+#phone.choosing-lock::after { content:'Выберите иконку для блокировки'; position:absolute; top:50px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.8); padding:10px 18px; border-radius:14px; font-size:14px; z-index:60; white-space:nowrap; }
+.widget { grid-column:span 2; background:rgba(120,120,120,0.32); backdrop-filter:blur(14px); border-radius:24px; display:flex; flex-direction:column; padding:16px 20px; box-shadow:0 3px 12px rgba(0,0,0,0.3); min-height:148px; }
+.widget .ring { width:64px; height:64px; position:relative; }
+.widget .ring .phone-ico { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:24px; }
+.widget .pct { font-size:42px; font-weight:700; margin-top:auto; }
+.widget .ttl { font-size:15px; opacity:0.85; margin-top:2px; }
+#search { align-self:center; margin:10px 0 14px; background:rgba(120,120,120,0.3); backdrop-filter:blur(12px); padding:7px 18px; border-radius:18px; font-size:14px; display:flex; gap:6px; align-items:center; cursor:pointer; }
+#dock { margin:0 12px 16px; background:rgba(120,120,120,0.28); backdrop-filter:blur(20px); border-radius:32px; padding:12px 14px; display:grid; grid-template-columns:repeat(4,1fr); gap:14px; }
+#dock .cell:active { transform:scale(0.9); }
+#dock .label { display:none; }
+#folderView { position:absolute; inset:0; z-index:40; display:none; flex-direction:column; align-items:center; background:rgba(0,0,0,0.45); backdrop-filter:blur(22px); animation:fadeIn 0.25s ease; }
+#folderView.open { display:flex; }
+#folderTitle { font-size:30px; font-weight:700; margin:90px 0 26px; align-self:flex-start; padding-left:40px; text-shadow:0 1px 6px rgba(0,0,0,0.6); }
+#folderBox { width:300px; min-height:300px; background:rgba(180,180,180,0.18); border:1px solid rgba(255,255,255,0.18); border-radius:34px; padding:26px 22px; display:grid; grid-template-columns:repeat(3,1fr); gap:22px 18px; align-content:start; }
+#folderBox .cell .icon { width:60px; height:60px; }
+#hsSettings { position:absolute; inset:0; z-index:50; background:rgba(0,0,0,0.55); backdrop-filter:blur(18px); display:none; flex-direction:column; padding:60px 22px 60px; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; animation:fadeIn 0.25s ease; }
+#hsSettings.open { display:flex; }
+#hsSettings::-webkit-scrollbar { width:6px; }
+#hsSettings::-webkit-scrollbar-thumb { background:rgba(255,255,255,0.25); border-radius:3px; }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+#hsSettings h2 { font-size:24px; font-weight:700; margin-bottom:4px; }
+#hsSettings .subtitle { font-size:13px; opacity:0.6; margin-bottom:22px; }
+.set-section-title { font-size:13px; opacity:0.55; margin:4px 4px 8px; text-transform:uppercase; letter-spacing:0.5px; }
+.set-group { background:rgba(255,255,255,0.08); border-radius:16px; overflow:hidden; margin-bottom:18px; flex-shrink:0; }
+.set-row { display:flex; align-items:center; justify-content:space-between; padding:15px 16px; font-size:15px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,0.08); }
+.set-row:last-child { border-bottom:none; }
+.set-row .ic { font-size:18px; margin-right:12px; }
+.set-row .txt { flex:1; }
+.set-row .arrow { opacity:0.4; font-size:18px; }
+.toggle { width:48px; height:28px; border-radius:14px; background:rgba(255,255,255,0.25); position:relative; transition:0.2s; flex-shrink:0; }
+.toggle.on { background:#30d158; }
+.toggle::after { content:''; position:absolute; top:2px; left:2px; width:24px; height:24px; border-radius:50%; background:#fff; transition:0.2s; }
+.toggle.on::after { left:22px; }
+.choose-btn { display:none; margin:0 16px 14px; padding:11px; background:rgba(48,209,88,0.2); border:1px solid #30d158; color:#30d158; border-radius:12px; font-size:14px; text-align:center; cursor:pointer; }
+#triggerGroup.show-choose .choose-btn { display:block; }
+#lockGroup.show-choose .choose-btn { display:block; }
+.config-inline { display:none; padding:14px 16px 16px; background:rgba(255,159,10,0.10); border-bottom:1px solid rgba(255,255,255,0.08); }
+.config-inline.show { display:block; }
+.config-inline .ci-label { font-size:13px; opacity:0.8; margin-bottom:8px; }
+.config-inline .ci-row { display:flex; gap:8px; align-items:center; }
+.config-inline input { flex:1; background:rgba(255,255,255,0.12); border:1px solid rgba(255,159,10,0.5); color:#fff; border-radius:10px; padding:10px 12px; font-size:15px; outline:none; }
+.config-inline .ci-unit { font-size:13px; opacity:0.7; min-width:30px; }
+.config-inline .ci-save { background:rgba(48,209,88,0.2); border:1px solid #30d158; color:#30d158; border-radius:10px; padding:10px 16px; font-size:14px; cursor:pointer; }
+.config-inline .ci-save:active { transform:scale(0.96); }
+.config-inline .ci-hint { font-size:12px; opacity:0.5; margin-top:8px; }
+#closeSet { margin-top:10px; align-self:center; background:rgba(255,255,255,0.15); color:#fff; border:none; border-radius:14px; padding:13px 40px; font-size:16px; cursor:pointer; flex-shrink:0; }
+#closeSet:active { transform:scale(0.96); }
+#hsBgInput, #hsIconInput { display:none; }
+#attemptList { display:flex; flex-direction:column; gap:8px; }
+.attempt-row { display:flex; align-items:center; gap:10px; background:rgba(255,255,255,0.06); border-radius:12px; padding:10px 12px; }
+.attempt-row .at-num { font-size:13px; opacity:0.7; min-width:90px; }
+.attempt-row .at-target { flex:1; font-size:13px; opacity:0.9; }
+.attempt-row .at-btn { background:rgba(48,209,88,0.2); border:1px solid #30d158; color:#30d158; border-radius:10px; padding:7px 12px; font-size:13px; cursor:pointer; white-space:nowrap; }
+.attempt-row .at-btn:active { transform:scale(0.96); }
+
+/* ===== V8 HOME SCREEN IPHONE POLISH: desktop only, lock screen untouched ===== */
+#phone {
+  --home-pad-x: 22px;
+  --home-top-pad: max(50px, calc(env(safe-area-inset-top) + 18px));
+  --home-row-gap: 18px;
+  --home-col-gap: 18px;
+  --home-icon-size: 60px;
+  --home-icon-radius: 13.5px;
+  --home-label-width: 78px;
+  --dock-bottom-gap: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+  background-position:center;
+  background-size:cover;
+}
+
+#grid {
+  flex:1 1 auto;
+  gap:var(--home-row-gap);
+  padding:var(--home-top-pad) var(--home-pad-x) 0;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+  overscroll-behavior:contain;
+}
+#grid::-webkit-scrollbar { display:none; }
+
+.row {
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  column-gap:var(--home-col-gap);
+  row-gap:18px;
+  align-items:start;
+}
+
+.cell {
+  min-width:0;
+  align-items:center;
+  transition:transform 0.14s cubic-bezier(.2,.8,.2,1), opacity 0.14s ease;
+  will-change:transform;
+}
+.cell:active { transform:scale(0.93); }
+
+.icon,
+.folder,
+.add-cell {
+  width:var(--home-icon-size);
+  height:var(--home-icon-size);
+  border-radius:var(--home-icon-radius);
+}
+
+.icon {
+  font-size:28px;
+  line-height:1;
+  box-shadow:
+    0 7px 16px rgba(0,0,0,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    inset 0 -1px 0 rgba(0,0,0,0.16);
+}
+.icon img { display:block; }
+
+.folder {
+  gap:2.5px;
+  padding:5px;
+  background:rgba(18,18,20,0.46);
+  border:1px solid rgba(255,255,255,0.12);
+  backdrop-filter:blur(16px) saturate(1.25);
+  -webkit-backdrop-filter:blur(16px) saturate(1.25);
+  box-shadow:
+    0 7px 16px rgba(0,0,0,0.24),
+    inset 0 1px 0 rgba(255,255,255,0.14);
+}
+.folder .mini { border-radius:4.5px; font-size:7.5px; }
+
+.label {
+  width:var(--home-label-width);
+  max-width:var(--home-label-width);
+  margin-top:6px;
+  color:rgba(255,255,255,0.96);
+  font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', sans-serif;
+  font-size:11.5px;
+  font-weight:500;
+  line-height:1.15;
+  letter-spacing:-0.18px;
+  text-shadow:0 1px 2px rgba(0,0,0,0.55), 0 2px 8px rgba(0,0,0,0.45);
+}
+
+.badge {
+  top:-7px;
+  right:7px;
+  min-width:19px;
+  height:19px;
+  padding:0 5px;
+  border:1.5px solid rgba(20,20,20,0.82);
+  font-size:11.5px;
+  font-weight:700;
+  box-shadow:0 2px 7px rgba(0,0,0,0.35);
+}
+
+.widget {
+  min-height:146px;
+  padding:15px 18px 16px;
+  border-radius:25px;
+  background:rgba(255,255,255,0.20);
+  border:1px solid rgba(255,255,255,0.14);
+  backdrop-filter:blur(24px) saturate(1.2);
+  -webkit-backdrop-filter:blur(24px) saturate(1.2);
+  box-shadow:
+    0 10px 24px rgba(0,0,0,0.22),
+    inset 0 1px 0 rgba(255,255,255,0.16);
+}
+.widget .ring { width:62px; height:62px; }
+.widget .ring .phone-ico { font-size:23px; }
+.widget .pct { font-size:40px; letter-spacing:-1.4px; }
+.widget .ttl { font-size:14px; font-weight:500; opacity:0.82; }
+
+#search {
+  align-self:center;
+  min-width:108px;
+  height:32px;
+  margin:8px auto 12px;
+  padding:0 15px;
+  border-radius:16px;
+  background:rgba(255,255,255,0.22);
+  border:1px solid rgba(255,255,255,0.12);
+  backdrop-filter:blur(20px) saturate(1.25);
+  -webkit-backdrop-filter:blur(20px) saturate(1.25);
+  box-shadow:0 5px 15px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.14);
+  color:rgba(255,255,255,0.88);
+  font-size:13.5px;
+  font-weight:600;
+  line-height:32px;
+  letter-spacing:-0.1px;
+  justify-content:center;
+}
+
+#dock {
+  margin:0 12px var(--dock-bottom-gap);
+  padding:12px 18px 13px;
+  border-radius:34px;
+  gap:14px;
+  background:rgba(255,255,255,0.24);
+  border:1px solid rgba(255,255,255,0.18);
+  backdrop-filter:blur(30px) saturate(1.35);
+  -webkit-backdrop-filter:blur(30px) saturate(1.35);
+  box-shadow:
+    0 13px 30px rgba(0,0,0,0.24),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    inset 0 -1px 0 rgba(0,0,0,0.08);
+}
+#dock .cell { cursor:grab; }
+#dock .icon,
+#dock .folder {
+  box-shadow:
+    0 8px 18px rgba(0,0,0,0.24),
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    inset 0 -1px 0 rgba(0,0,0,0.16);
+}
+
+#folderView {
+  background:rgba(0,0,0,0.48);
+  backdrop-filter:blur(28px) saturate(1.15);
+  -webkit-backdrop-filter:blur(28px) saturate(1.15);
+}
+#folderTitle {
+  margin:max(76px, calc(env(safe-area-inset-top) + 34px)) 0 24px;
+  padding-left:38px;
+  font-size:29px;
+  letter-spacing:-0.7px;
+}
+#folderBox {
+  width:min(312px, calc(100vw - 56px));
+  min-height:306px;
+  padding:25px 22px;
+  border-radius:35px;
+  background:rgba(255,255,255,0.17);
+  border:1px solid rgba(255,255,255,0.16);
+  backdrop-filter:blur(30px) saturate(1.2);
+  -webkit-backdrop-filter:blur(30px) saturate(1.2);
+  box-shadow:0 18px 50px rgba(0,0,0,0.30), inset 0 1px 0 rgba(255,255,255,0.14);
+}
+#folderBox .cell .icon,
+#folderBox .cell .folder {
+  width:58px;
+  height:58px;
+  border-radius:13px;
+}
+
+.tools { bottom:24px; gap:4px; }
+.tools button {
+  width:21px;
+  height:21px;
+  background:rgba(28,28,30,0.86);
+  border:1px solid rgba(255,255,255,0.12);
+  box-shadow:0 2px 7px rgba(0,0,0,0.28);
+}
+
+@media (max-width:390px) {
+  #phone {
+    --home-pad-x:18px;
+    --home-row-gap:16px;
+    --home-col-gap:14px;
+    --home-icon-size:58px;
+    --home-label-width:72px;
+  }
+  #dock { padding-left:15px; padding-right:15px; gap:12px; }
+  .label { font-size:11px; }
+}
+
+@media (min-width:430px) {
+  #phone {
+    --home-pad-x:24px;
+    --home-row-gap:19px;
+    --home-col-gap:20px;
+    --home-icon-size:62px;
+    --home-label-width:82px;
+  }
+}
+
+
+/* ===== V9 LOCAL BOOTSTRAP SVG ICON SUBSET: home screen only ===== */
+.icon.ios-app-icon,
+.folder .mini.ios-mini-icon {
+  color:#fff;
+  font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', sans-serif;
+}
+.icon.ios-app-icon {
+  position:relative;
+  background:#2c2c2e;
+  isolation:isolate;
+}
+.icon.ios-app-icon::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.02) 42%, rgba(0,0,0,0.12));
+  pointer-events:none;
+  z-index:0;
+}
+.icon.ios-app-icon svg {
+  position:relative;
+  z-index:1;
+  width:30px;
+  height:30px;
+  display:block;
+  filter:drop-shadow(0 1px 1px rgba(0,0,0,0.20));
+  fill:currentColor;
+}
+
+.icon.ios-app-icon.ios-text-glyph {
+  font-size:24px;
+  font-weight:800;
+  letter-spacing:-1px;
+}
+.icon.ios-app-icon.ios-text-glyph .ios-letter {
+  position:relative;
+  z-index:1;
+  line-height:1;
+  transform:translateY(-1px);
+}
+.folder .mini.ios-mini-icon {
+  position:relative;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  overflow:hidden;
+  background:#2c2c2e;
+  color:#fff;
+}
+.folder .mini.ios-mini-icon::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  background:linear-gradient(180deg, rgba(255,255,255,0.26), rgba(255,255,255,0.02) 55%, rgba(0,0,0,0.12));
+}
+.folder .mini.ios-mini-icon svg {
+  position:relative;
+  z-index:1;
+  width:10px;
+  height:10px;
+  display:block;
+  fill:currentColor;
+}
+.folder .mini.ios-mini-icon.ios-mini-text {
+  font-size:7px;
+  font-weight:800;
+  letter-spacing:-0.3px;
+}
+
+.ios-phone { background:linear-gradient(160deg,#67f070 0%,#28c840 54%,#10a926 100%) !important; }
+.ios-message, .ios-chat { background:linear-gradient(160deg,#7cf67f 0%,#34c759 52%,#0ea743 100%) !important; }
+.ios-camera { background:linear-gradient(160deg,#5f6268 0%,#26272b 55%,#0b0c10 100%) !important; }
+.ios-mail { background:linear-gradient(160deg,#78d7ff 0%,#0a84ff 55%,#0060df 100%) !important; }
+.ios-photo { background:linear-gradient(140deg,#ffb64d 0%,#ff4f86 45%,#8957ff 100%) !important; }
+.ios-palette { background:linear-gradient(140deg,#9b7cff 0%,#5e5ce6 52%,#25d0ff 100%) !important; }
+.ios-cut { background:linear-gradient(145deg,#ff8a65 0%,#ff375f 100%) !important; }
+.ios-send { background:linear-gradient(160deg,#64d2ff 0%,#0a84ff 58%,#005be8 100%) !important; }
+.ios-play { background:linear-gradient(160deg,#ff6961 0%,#ff2d55 48%,#c90020 100%) !important; }
+.ios-video { background:linear-gradient(160deg,#ff7a7a 0%,#ff3b30 54%,#b81710 100%) !important; }
+.ios-book { background:linear-gradient(160deg,#ffb340 0%,#ff9500 52%,#d76d00 100%) !important; }
+.ios-news { background:linear-gradient(160deg,#a0a7b4 0%,#5e6672 55%,#2c3038 100%) !important; }
+.ios-doc { background:linear-gradient(160deg,#8fd7ff 0%,#32ade6 50%,#007aff 100%) !important; }
+.ios-searchapp, .ios-browser, .ios-compass { background:linear-gradient(160deg,#74e0ff 0%,#0a84ff 52%,#004bd6 100%) !important; }
+.ios-shop { background:linear-gradient(160deg,#ff9f0a 0%,#ff375f 55%,#af52de 100%) !important; }
+.ios-cloud { background:linear-gradient(160deg,#a7e7ff 0%,#64d2ff 55%,#2488ff 100%) !important; }
+.ios-tools { background:linear-gradient(160deg,#8e8e93 0%,#48484a 58%,#1c1c1e 100%) !important; }
+.ios-city, .ios-map { background:linear-gradient(160deg,#7ae582 0%,#30d158 48%,#0a8f3c 100%) !important; }
+.ios-finance, .ios-bank { background:linear-gradient(160deg,#5eead4 0%,#16a085 48%,#0b6959 100%) !important; }
+.ios-home { background:linear-gradient(160deg,#ffd76b 0%,#f5c518 50%,#d99400 100%) !important; }
+.ios-card { background:linear-gradient(160deg,#fff06a 0%,#ffdd2d 55%,#f7b500 100%) !important; color:#111 !important; }
+.ios-vpn { background:linear-gradient(160deg,#50535c 0%,#1c1c1e 52%,#050506 100%) !important; }
+.ios-ai { background:linear-gradient(160deg,#ffffff 0%,#f2f2f7 54%,#d1d1d6 100%) !important; color:#111 !important; }
+.ios-stepn { background:linear-gradient(160deg,#65ff92 0%,#2ecc71 55%,#07993f 100%) !important; }
+.ios-default { background:linear-gradient(160deg,#5ac8fa 0%,#5856d6 100%) !important; }
+
+#search .ios-search-inline {
+  width:13px;
+  height:13px;
+  margin-right:2px;
+  opacity:.82;
+  vertical-align:-2px;
+}
+
+
+/* ===== V10 LOCK SCREEN IPHONE POLISH: lock screen/passcode only ===== */
+body.style-ios .lock-screen {
+  min-height:100dvh;
+  padding-top:env(safe-area-inset-top);
+  overflow:hidden;
+}
+body.style-ios .lock-screen::before {
+  content:'';
+  position:absolute;
+  inset:0;
+  z-index:0;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at 50% 8%, rgba(255,255,255,0.10), transparent 30%),
+    linear-gradient(180deg, rgba(0,0,0,0.10) 0%, rgba(0,0,0,0.26) 58%, rgba(0,0,0,0.42) 100%);
+}
+body.style-ios .top-label,
+body.style-ios .dots-container,
+body.style-ios .passcode-section {
+  position:relative;
+  z-index:1;
+}
+body.style-ios .top-label {
+  margin-top:max(78px, calc(env(safe-area-inset-top) + 68px));
+  padding:0 34px;
+  min-height:74px;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-start;
+  gap:9px;
+  color:rgba(255,255,255,0.96);
+  font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', sans-serif;
+  text-align:center;
+  text-shadow:0 1px 2px rgba(0,0,0,0.34), 0 8px 24px rgba(0,0,0,0.28);
+  line-height:1.18;
+}
+body.style-ios .top-label .face-id-word {
+  display:block;
+  font-size:19px;
+  font-weight:600;
+  letter-spacing:-0.2px;
+}
+body.style-ios .top-label .passcode-line {
+  display:block;
+  font-size:16px;
+  font-weight:400;
+  letter-spacing:-0.18px;
+  opacity:.92;
+}
+body.style-ios .dots-container {
+  gap:15px;
+  margin-top:2px;
+  height:18px;
+}
+body.style-ios .dot {
+  width:11px;
+  height:11px;
+  border:1.35px solid rgba(255,255,255,0.88);
+  background:rgba(255,255,255,0.03);
+  box-shadow:0 1px 3px rgba(0,0,0,0.22);
+}
+body.style-ios .dot.filled {
+  background:#fff;
+  border-color:#fff;
+  box-shadow:0 0 0 1px rgba(255,255,255,0.10), 0 2px 7px rgba(0,0,0,0.24);
+}
+body.style-ios .passcode-section {
+  bottom:0;
+  padding:0 0 max(16px, calc(env(safe-area-inset-bottom) + 10px));
+}
+body.style-ios .keyboard {
+  width:min(86vw, 326px);
+  max-width:326px;
+  gap:14px 18px;
+}
+body.style-ios .key,
+body.style-ios .key-zero {
+  --v10-key-size:clamp(72px, 20.2vw, 82px);
+  width:var(--v10-key-size);
+  height:var(--v10-key-size);
+  max-width:var(--v10-key-size);
+  max-height:var(--v10-key-size);
+  aspect-ratio:auto;
+  border:none;
+  border-radius:999px;
+  background:rgba(255,255,255,0.22);
+  color:#fff;
+  backdrop-filter:blur(18px) saturate(1.14);
+  -webkit-backdrop-filter:blur(18px) saturate(1.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -1px 0 rgba(0,0,0,0.12),
+    0 8px 20px rgba(0,0,0,0.18);
+  transition:transform .10s ease, background .10s ease, box-shadow .10s ease;
+}
+body.style-ios .key:active,
+body.style-ios .key-zero:active {
+  transform:scale(.94);
+  background:rgba(255,255,255,0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.26),
+    inset 0 -1px 0 rgba(0,0,0,0.10),
+    0 5px 14px rgba(0,0,0,0.14);
+}
+body.style-ios .key-number,
+body.style-ios .key-zero .key-number {
+  font-size:32px;
+  line-height:.94;
+  font-weight:300;
+  letter-spacing:-0.8px;
+  font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', sans-serif;
+}
+body.style-ios .key-letters {
+  min-height:9px;
+  margin-top:5px;
+  font-size:9px;
+  line-height:1;
+  font-weight:600;
+  letter-spacing:1.65px;
+  opacity:.84;
+  text-transform:uppercase;
+  font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+}
+body.style-ios .bottom-row {
+  width:min(86vw, 326px);
+  max-width:326px;
+  gap:14px 18px;
+  padding:12px 0 0;
+  align-items:center;
+}
+body.style-ios .btn-sos,
+body.style-ios .btn-cancel {
+  min-height:48px;
+  padding:0;
+  color:rgba(255,255,255,0.94);
+  font-size:16px;
+  font-weight:400;
+  letter-spacing:-0.2px;
+  text-shadow:0 1px 2px rgba(0,0,0,0.32);
+}
+body.style-ios .btn-sos:active,
+body.style-ios .btn-cancel:active {
+  opacity:.42;
+  transform:scale(.98);
+}
+body.style-ios .settings-overlay {
+  padding:max(48px, calc(env(safe-area-inset-top) + 34px)) 20px max(26px, calc(env(safe-area-inset-bottom) + 20px));
+  background:rgba(0,0,0,.74);
+  backdrop-filter:blur(24px) saturate(1.15);
+  -webkit-backdrop-filter:blur(24px) saturate(1.15);
+}
+body.style-ios .settings-block {
+  background:rgba(255,255,255,.095);
+  border-color:rgba(255,255,255,.13);
+  border-radius:18px;
+}
+@media (max-height:760px) {
+  body.style-ios .top-label { margin-top:max(42px, calc(env(safe-area-inset-top) + 38px)); min-height:58px; gap:6px; }
+  body.style-ios .top-label .face-id-word { font-size:17px; }
+  body.style-ios .top-label .passcode-line { font-size:15px; }
+  body.style-ios .dots-container { margin-top:0; }
+  body.style-ios .keyboard { gap:10px 16px; }
+  body.style-ios .key,
+  body.style-ios .key-zero { --v10-key-size:clamp(64px, 18.5vw, 74px); }
+  body.style-ios .bottom-row { padding-top:8px; }
+}
+
+</style>
+</head>
+<body class="style-ios">
+  <div class="wallpaper" id="wallpaper"></div>
+<input type="file" id="bgInput" accept="image/*" onchange="changeBg(event)">
+
+<div class="status-bar" id="statusBarLock">
+  <div class="status-time" id="statusTimeLock">17:51</div>
+  <div class="status-icons">
+    <svg width="18" height="12" viewBox="0 0 18 12" id="sigLock">
+      <rect x="0"  y="7.5" width="3" height="4.5" rx="1"/>
+      <rect x="5"  y="5"   width="3" height="7"   rx="1"/>
+      <rect x="10" y="2.5" width="3" height="9.5" rx="1"/>
+      <rect x="15" y="0"   width="3" height="12"  rx="1"/>
+    </svg>
+    <svg width="17" height="12" viewBox="0 0 17 12" id="wifiLock">
+      <path d="M8.5 11.5L10.4 9.1c-1.06-.84-2.74-.84-3.8 0L8.5 11.5z"/>
+      <path d="M4.55 6.6l1.5 1.5C6.95 7.2 7.7 6.85 8.5 6.85s1.55.35 2.45 1.25l1.5-1.5C11.1 5.3 9.85 4.75 8.5 4.75S5.9 5.3 4.55 6.6z" opacity="0.95"/>
+      <path d="M1.6 3.65L3.1 5.15C4.55 3.7 6.45 3 8.5 3s3.95.7 5.4 2.15l1.5-1.5C13.55 1.7 11.1.8 8.5.8S3.45 1.7 1.6 3.65z" opacity="0.95"/>
+    </svg>
+    <div class="battery-box">
+      <div class="batt-shell">
+        <div class="batt-fill" id="battFillLock" style="width:31%"></div>
+        <span class="battery-label" id="battLabelLock">31</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="lock-screen" id="lockScreen">
+  <div class="top-label" id="topLabel"><span class="face-id-word">Face ID</span><span class="passcode-line">Введите код‑пароль</span></div>
+  <div class="dots-container" id="dotsContainer"></div>
+  <div class="passcode-section">
+    <div class="keyboard">
+      <div class="key" onclick="pressKey('1')"><span class="key-number">1</span><span class="key-letters">&nbsp;</span></div>
+      <div class="key" onclick="pressKey('2')"><span class="key-number">2</span><span class="key-letters">ABC</span></div>
+      <div class="key" onclick="pressKey('3')"><span class="key-number">3</span><span class="key-letters">DEF</span></div>
+      <div class="key" onclick="pressKey('4')"><span class="key-number">4</span><span class="key-letters">GHI</span></div>
+      <div class="key" onclick="pressKey('5')"><span class="key-number">5</span><span class="key-letters">JKL</span></div>
+      <div class="key" onclick="pressKey('6')"><span class="key-number">6</span><span class="key-letters">MNO</span></div>
+      <div class="key" onclick="pressKey('7')"><span class="key-number">7</span><span class="key-letters">PQRS</span></div>
+      <div class="key" onclick="pressKey('8')"><span class="key-number">8</span><span class="key-letters">TUV</span></div>
+      <div class="key" onclick="pressKey('9')"><span class="key-number">9</span><span class="key-letters">WXYZ</span></div>
+    </div>
+    <div class="bottom-row">
+      <button class="btn-sos" id="sosKey">SOS</button>
+      <div class="key-zero" onclick="pressKey('0')"><span class="key-number">0</span></div>
+      <button class="btn-cancel" id="cancelKey">Отменить</button>
+    </div>
+  </div>
+</div>
+
+<div class="settings-overlay" id="settingsOverlay">
+  <div class="settings-header">
+    <div class="settings-title">⚙️ Настройки экрана блокировки</div>
+    <button class="settings-close" onclick="closeSettings()">Готово</button>
+  </div>
+  <div class="settings-block">
+    <div class="settings-block-title">Размер кнопок ввода</div>
+    <input type="range" class="size-slider" id="sizeSlider" min="60" max="120" value="96" oninput="changeKeySize(this.value)">
+    <div class="size-value" id="sizeValue">96 px</div>
+  </div>
+  <div class="settings-block">
+    <div class="settings-block-title">Фон экрана блокировки</div>
+    <button class="bg-pick-btn" onclick="document.getElementById('bgInput').click()">🖼 Выбрать из галереи</button>
+    <button class="bg-pick-btn" style="margin-top:10px;" onclick="resetBg()">↺ Сбросить фон</button>
+  </div>
+  <div class="settings-block">
+    <div class="settings-block-title">Метод разблокировки</div>
+    <div class="option-row">
+      <button class="option-btn active" data-method="sos" onclick="setUnlockMethod('sos', this)">SOS</button>
+      <button class="option-btn" data-method="attempts" onclick="setUnlockMethod('attempts', this)">3 попытки</button>
+      <button class="option-btn" data-method="instant" onclick="setUnlockMethod('instant', this)">Сразу</button>
+    </div>
+    <div class="settings-hint" id="methodHint">Нажмите SOS, затем введите код</div>
+  </div>
+  <div class="settings-block">
+    <div class="settings-block-title">Стиль экрана блокировки</div>
+    <div class="option-row">
+      <button class="option-btn active" data-style="ios" onclick="setStyle('ios', this)">🍎 iOS</button>
+      <button class="option-btn" data-style="android" onclick="setStyle('android', this)">🤖 Android</button>
+    </div>
+  </div>
+  <div class="settings-hint">Меню: долгое нажатие на «Отменить» (2 сек)</div>
+</div>
+
+<div class="unlock-screen" id="unlockScreen">
+  <div id="phone">
+    <div class="status-bar" id="statusBarHome">
+      <div class="status-time" id="statusTimeHome">17:51</div>
+      <div class="status-icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" id="sigHome">
+          <rect x="0"  y="7.5" width="3" height="4.5" rx="1"/>
+          <rect x="5"  y="5"   width="3" height="7"   rx="1"/>
+          <rect x="10" y="2.5" width="3" height="9.5" rx="1"/>
+          <rect x="15" y="0"   width="3" height="12"  rx="1"/>
+        </svg>
+        <svg width="17" height="12" viewBox="0 0 17 12" id="wifiHome">
+          <path d="M8.5 11.5L10.4 9.1c-1.06-.84-2.74-.84-3.8 0L8.5 11.5z"/>
+          <path d="M4.55 6.6l1.5 1.5C6.95 7.2 7.7 6.85 8.5 6.85s1.55.35 2.45 1.25l1.5-1.5C11.1 5.3 9.85 4.75 8.5 4.75S5.9 5.3 4.55 6.6z" opacity="0.95"/>
+          <path d="M1.6 3.65L3.1 5.15C4.55 3.7 6.45 3 8.5 3s3.95.7 5.4 2.15l1.5-1.5C13.55 1.7 11.1.8 8.5.8S3.45 1.7 1.6 3.65z" opacity="0.95"/>
+        </svg>
+        <div class="battery-box">
+          <div class="batt-shell">
+            <div class="batt-fill" id="battFillHome" style="width:31%"></div>
+            <span class="battery-label" id="battLabelHome">31</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="grid"></div>
+    <div id="search"><svg class="ios-search-inline" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/></svg> Поиск</div>
+    <div id="dock"></div>
+
+    <div id="folderView">
+      <div id="folderTitle"></div>
+      <div id="folderBox"></div>
+    </div>
+
+    <div id="hsSettings">
+      <h2>⚙️ Настройки рабочего стола</h2>
+      <div class="subtitle" id="setSub">Способ вызова можно изменить ниже</div>
+
+      <div class="set-section-title">Внешний вид</div>
+      <div class="set-group">
+        <div class="set-row" id="rowBg">
+          <span class="ic">🌄</span>
+          <span class="txt">Сменить фон экрана</span>
+          <span class="arrow">›</span>
+        </div>
+      </div>
+
+      <div class="set-section-title">Иконки</div>
+      <div class="set-group">
+        <div class="set-row" id="rowEdit">
+          <span class="ic">✏️</span>
+          <span class="txt">Редактирование иконок<br><small style="opacity:.55">перемещение, имя, удаление, фото, папки</small></span>
+          <div class="toggle" id="tgEdit"></div>
+        </div>
+        <div class="set-row" id="rowBadges">
+          <span class="ic">🔴</span>
+          <span class="txt">Красные уведомления</span>
+          <div class="toggle on" id="tgBadges"></div>
+        </div>
+      </div>
+
+      <div class="set-section-title">Способ вызова настроек (можно несколько)</div>
+      <div class="set-group" id="triggerGroup">
+        <div class="set-row trigger-opt" data-mode="hold">
+          <span class="ic">⏱️</span>
+          <span class="txt">Долгое нажатие<br><small style="opacity:.55" id="holdDuration">Длительность: 2 сек</small></span>
+          <div class="toggle" id="tgHold"></div>
+        </div>
+        <div class="config-inline" id="cfgHold">
+          <div class="ci-label">Длительность удержания (в секундах)</div>
+          <div class="ci-row">
+            <input type="number" id="inHold" step="0.1" min="0.5" max="5" value="2">
+            <span class="ci-unit">сек</span>
+            <button class="ci-save" data-save="hold">OK</button>
+          </div>
+          <div class="ci-hint">Допустимо от 0.5 до 5 секунд</div>
+        </div>
+
+        <div class="set-row trigger-opt" data-mode="double">
+          <span class="ic">👆</span>
+          <span class="txt">Множественное нажатие<br><small style="opacity:.55" id="tapCount">Количество: 2 нажатия</small></span>
+          <div class="toggle" id="tgDouble"></div>
+        </div>
+        <div class="config-inline" id="cfgDouble">
+          <div class="ci-label">Количество нажатий по экрану</div>
+          <div class="ci-row">
+            <input type="number" id="inDouble" step="1" min="2" max="5" value="2">
+            <span class="ci-unit">раз</span>
+            <button class="ci-save" data-save="double">OK</button>
+          </div>
+          <div class="ci-hint">Допустимо от 2 до 5</div>
+        </div>
+
+        <div class="set-row trigger-opt" data-mode="corner">
+          <span class="ic">🎯</span>
+          <span class="txt">Нажатия по иконке<br><small style="opacity:.55" id="iconTapCount">Количество: 3 нажатия</small></span>
+          <div class="toggle" id="tgCorner"></div>
+        </div>
+        <div class="config-inline" id="cfgCorner">
+          <div class="ci-label">Количество нажатий по иконке</div>
+          <div class="ci-row">
+            <input type="number" id="inCorner" step="1" min="2" max="5" value="3">
+            <span class="ci-unit">раз</span>
+            <button class="ci-save" data-save="corner">OK</button>
+          </div>
+          <div class="ci-hint">Допустимо от 2 до 5</div>
+        </div>
+
+        <div class="choose-btn" id="chooseIconBtn">📌 Выбрать иконку-триггер</div>
+      </div>
+
+      <div class="set-section-title">Возврат к экрану блокировки (можно несколько)</div>
+      <div class="set-group" id="lockGroup">
+        <div class="set-row lock-opt" data-mode="swipe">
+          <span class="ic">⬇️</span>
+          <span class="txt">Свайп вниз<br><small style="opacity:.55">провести пальцем сверху вниз</small></span>
+          <div class="toggle" id="tgLockSwipe"></div>
+        </div>
+
+        <div class="set-row lock-opt" data-mode="taps">
+          <span class="ic">👆</span>
+          <span class="txt">Множественное нажатие<br><small style="opacity:.55" id="lockTapCount">Количество: 3 нажатия</small></span>
+          <div class="toggle" id="tgLockTaps"></div>
+        </div>
+        <div class="config-inline" id="cfgLockTaps">
+          <div class="ci-label">Количество нажатий по экрану</div>
+          <div class="ci-row">
+            <input type="number" id="inLockTaps" step="1" min="2" max="6" value="3">
+            <span class="ci-unit">раз</span>
+            <button class="ci-save" data-save="locktaps">OK</button>
+          </div>
+          <div class="ci-hint">Допустимо от 2 до 6</div>
+        </div>
+
+        <div class="set-row lock-opt" data-mode="icon">
+          <span class="ic">🔒</span>
+          <span class="txt">Нажатия по иконке<br><small style="opacity:.55" id="lockIconTapCount">Количество: 2 нажатия</small></span>
+          <div class="toggle" id="tgLockIcon"></div>
+        </div>
+        <div class="config-inline" id="cfgLockIcon">
+          <div class="ci-label">Количество нажатий по иконке блокировки</div>
+          <div class="ci-row">
+            <input type="number" id="inLockIcon" step="1" min="2" max="5" value="2">
+            <span class="ci-unit">раз</span>
+            <button class="ci-save" data-save="lockicon">OK</button>
+          </div>
+          <div class="ci-hint">Допустимо от 2 до 5</div>
+        </div>
+
+        <div class="choose-btn" id="chooseLockIconBtn">🔒 Выбрать иконку блокировки</div>
+      </div>
+
+      <div class="set-section-title">Попытки ввода пароля на иконках</div>
+      <div class="set-group" style="padding:14px 16px;">
+        <div class="ci-label" style="font-size:13px;opacity:0.8;margin-bottom:8px;">Сколько последних попыток показывать</div>
+        <div class="ci-row" style="display:flex;gap:8px;align-items:center;margin-bottom:6px;">
+          <input type="number" id="inAttemptCount" step="1" min="1" max="5" value="2" style="flex:1;background:rgba(255,255,255,0.12);border:1px solid rgba(255,159,10,0.5);color:#fff;border-radius:10px;padding:10px 12px;font-size:15px;outline:none;">
+          <span style="font-size:13px;opacity:0.7;">шт.</span>
+          <button id="saveAttemptCount" style="background:rgba(48,209,88,0.2);border:1px solid #30d158;color:#30d158;border-radius:10px;padding:10px 16px;font-size:14px;cursor:pointer;">OK</button>
+        </div>
+        <div style="font-size:12px;opacity:0.5;margin-bottom:6px;">Допустимо от 1 до 5</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <button id="clearAttempts" style="flex:1;background:rgba(255,59,48,0.18);border:1px solid #ff3b30;color:#ff453a;border-radius:10px;padding:9px;font-size:13px;cursor:pointer;">🗑 Очистить историю попыток</button>
+        </div>
+        <div id="attemptList"></div>
+      </div>
+
+      <button id="closeSet">Готово</button>
+    </div>
+
+    <input type="file" id="hsBgInput" accept="image/*">
+    <input type="file" id="hsIconInput" accept="image/*">
+  </div>
+</div>
+<script>
+/* ===== ЭКРАН БЛОКИРОВКИ ===== */
+const SETTINGS = { codeLength: 4, unlockMethod: 'sos', attemptsToUnlock: 3 };
+let currentInput = '', attemptCount = 0, sosArmed = false;
+
+/* ===== СТАТУС-БАР: ВРЕМЯ ===== */
+function updateTime() {
+  const now = new Date();
+  const t = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  const elLock = document.getElementById('statusTimeLock');
+  const elHome = document.getElementById('statusTimeHome');
+  if (elLock) elLock.textContent = t;
+  if (elHome) elHome.textContent = t;
+}
+updateTime();
+setInterval(updateTime, 1000);
+
+/* ===== БАТАРЕЯ (iOS-стиль) =====
+   - белая заливка по объёму заряда
+   - пустая область прозрачная
+   - цифра тёмная поверх белой заливки; если заряд мал — становится светлой */
+function paintBattery(level, charging) {
+  const pct = Math.round(level * 100);
+  ['Lock', 'Home'].forEach(suffix => {
+    const label = document.getElementById('battLabel' + suffix);
+    const fill = document.getElementById('battFill' + suffix);
+    if (label) {
+      label.textContent = pct;
+      // если заливки мало (<35%) или красный low — цифра светлая, иначе тёмная на белом
+      const lightDigit = pct < 35 || (pct <= 20 && !charging);
+      label.classList.toggle('light', lightDigit);
+    }
+    if (fill) {
+      fill.style.width = Math.max(4, pct) + '%';
+      fill.classList.toggle('low', pct <= 20 && !charging);
+      fill.classList.toggle('charging', charging);
+    }
+  });
+}
+
+if (navigator.getBattery) {
+  navigator.getBattery().then(batt => {
+    const refresh = () => paintBattery(batt.level, batt.charging);
+    refresh();
+    batt.addEventListener('levelchange', refresh);
+    batt.addEventListener('chargingchange', refresh);
+  }).catch(() => paintBattery(0.31, false));
+} else {
+  paintBattery(0.31, false);
+}
+
+/* ===== СЕТЬ / WI-FI ===== */
+function updateNetwork() {
+  const online = navigator.onLine;
+  ['Lock', 'Home'].forEach(suffix => {
+    const wifi = document.getElementById('wifi' + suffix);
+    const sig = document.getElementById('sig' + suffix);
+    if (wifi) wifi.style.opacity = online ? '1' : '0.35';
+    if (sig) sig.style.opacity = online ? '1' : '0.5';
+  });
+}
+updateNetwork();
+window.addEventListener('online', updateNetwork);
+window.addEventListener('offline', updateNetwork);
+
+/* ===== ТОЧКИ ВВОДА ===== */
+function buildDots() {
+  const c = document.getElementById('dotsContainer');
+  c.innerHTML = '';
+  for (let i = 0; i < SETTINGS.codeLength; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot';
+    c.appendChild(d);
+  }
+}
+buildDots();
+
+function updateDots() {
+  document.querySelectorAll('.dot').forEach((dot, i) => {
+    dot.classList.toggle('filled', i < currentInput.length);
+  });
+}
+
+function pressKey(num) {
+  if (currentInput.length >= SETTINGS.codeLength) return;
+  currentInput += num;
+  updateDots();
+  if (currentInput.length === SETTINGS.codeLength) setTimeout(checkCode, 300);
+}
+
+function deleteKey() {
+  if (currentInput.length === 0) return;
+  currentInput = currentInput.slice(0, -1);
+  updateDots();
+}
+
+function checkCode() {
+  attemptCount++;
+  recordAttempt(currentInput);
+  if (SETTINGS.unlockMethod === 'instant') { doUnlock(); return; }
+  if (SETTINGS.unlockMethod === 'sos') {
+    if (sosArmed) { sosArmed = false; doUnlock(); }
+    else wrongPasswordAnimation();
+    return;
+  }
+  if (SETTINGS.unlockMethod === 'attempts') {
+    if (attemptCount >= SETTINGS.attemptsToUnlock) { doUnlock(); return; }
+    wrongPasswordAnimation();
+    return;
+  }
+}
+
+function wrongPasswordAnimation() {
+  const dots = document.getElementById('dotsContainer');
+  dots.classList.add('wrong-animation');
+  document.querySelectorAll('.dot').forEach(d => { d.style.background = '#ff3b30'; d.style.borderColor = '#ff3b30'; });
+  setTimeout(() => {
+    dots.classList.remove('wrong-animation');
+    document.querySelectorAll('.dot').forEach(d => { d.style.background = ''; d.style.borderColor = ''; d.classList.remove('filled'); });
+    currentInput = '';
+  }, 600);
+}
+
+function doUnlock() {
+  document.getElementById('unlockScreen').classList.add('show');
+  renderHome();
+}
+
+function closeHome() {
+  closeFolder();
+  closeHsSettings();
+  phone.classList.remove('edit', 'choosing-trigger', 'choosing-attempt', 'choosing-lock');
+  document.getElementById('unlockScreen').classList.remove('show');
+  resetScreen();
+}
+
+function resetScreen() {
+  currentInput = ''; attemptCount = 0; sosArmed = false;
+  updateDots();
+}
+
+/* ===== ФОН ЭКРАНА БЛОКИРОВКИ ===== */
+async function changeBg(event) {
+  const file = event.target.files[0];
+  if (!file || !file.type || !file.type.startsWith('image/')) return;
+  try {
+    const imageData = await prepareImageDataURL(file, { maxSize: 1600, quality: 0.86 });
+    if (!imageData) return;
+    const wp = document.getElementById('wallpaper');
+    wp.style.backgroundImage = `url('${imageData}')`;
+    wp.style.backgroundSize = 'cover'; wp.style.backgroundPosition = 'center';
+    safeStorageSet('lockBg', imageData);
+  } finally {
+    event.target.value = '';
+  }
+}
+
+function resetBg() {
+  const wp = document.getElementById('wallpaper');
+  wp.style.backgroundImage = 'none';
+  wp.style.background = '#000';
+  safeStorageRemove('lockBg');
+}
+
+function changeKeySize(val) {
+  document.documentElement.style.setProperty('--key-size', val + 'px');
+  document.getElementById('sizeValue').textContent = val + ' px';
+  safeStorageSet('keySize', val);
+}
+
+function setUnlockMethod(method, btn) {
+  SETTINGS.unlockMethod = method;
+  document.querySelectorAll('[data-method]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const hint = document.getElementById('methodHint');
+  if (method === 'sos') hint.textContent = 'Нажмите SOS, затем введите код';
+  else if (method === 'attempts') hint.textContent = 'Разблокировка после 3 попыток ввода';
+  else if (method === 'instant') hint.textContent = 'Разблокировка с первого ввода';
+  resetScreen();
+}
+
+function setStyle(style, btn) {
+  document.body.classList.remove('style-ios', 'style-android');
+  document.body.classList.add('style-' + style);
+  document.querySelectorAll('[data-style]').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const label = document.getElementById('topLabel');
+  if (style === 'android') label.innerHTML = 'Введите PIN-код';
+  else label.innerHTML = '<span class="face-id-word">Face ID</span><span class="passcode-line">Введите код‑пароль</span>';
+}
+
+function openSettings() { document.getElementById('settingsOverlay').classList.add('show'); }
+function closeSettings() { document.getElementById('settingsOverlay').classList.remove('show'); }
+
+/* ===== КНОПКА SOS ===== */
+const sosKey = document.getElementById('sosKey');
+let sosHoldTimer = null, sosLongPressed = false, sosTouchUsed = false;
+function startSosHold() { sosLongPressed = false; sosHoldTimer = setTimeout(() => { sosLongPressed = true; toggleCodeLength(); }, 3000); }
+function endSosHold() { clearTimeout(sosHoldTimer); if (!sosLongPressed) sosShortPress(); sosLongPressed = false; }
+function cancelSosHold() { clearTimeout(sosHoldTimer); sosLongPressed = false; }
+function sosShortPress() {
+  if (SETTINGS.unlockMethod === 'sos') sosArmed = true;
+  currentInput = ''; updateDots();
+  sosKey.style.opacity = '0.3';
+  setTimeout(() => sosKey.style.opacity = '1', 250);
+}
+function toggleCodeLength() {
+  SETTINGS.codeLength = SETTINGS.codeLength === 4 ? 6 : 4;
+  currentInput = ''; sosArmed = false; buildDots();
+  sosKey.style.opacity = '0.3';
+  setTimeout(() => sosKey.style.opacity = '1', 400);
+}
+sosKey.addEventListener('touchstart', (e) => { e.preventDefault(); sosTouchUsed = true; startSosHold(); }, {passive:false});
+sosKey.addEventListener('touchend', (e) => { e.preventDefault(); endSosHold(); }, {passive:false});
+sosKey.addEventListener('touchcancel', cancelSosHold);
+sosKey.addEventListener('mousedown', () => { if (sosTouchUsed) return; startSosHold(); });
+sosKey.addEventListener('mouseup', () => { if (sosTouchUsed) { sosTouchUsed = false; return; } endSosHold(); });
+sosKey.addEventListener('mouseleave', cancelSosHold);
+
+/* ===== КНОПКА «ОТМЕНИТЬ» ===== */
+const cancelKey = document.getElementById('cancelKey');
+let cancelHoldTimer = null, cancelLongPressed = false, cancelTouchUsed = false;
+function startCancelHold() { cancelLongPressed = false; cancelHoldTimer = setTimeout(() => { cancelLongPressed = true; openSettings(); }, 2000); }
+function endCancelHold() { clearTimeout(cancelHoldTimer); if (!cancelLongPressed) deleteKey(); cancelLongPressed = false; }
+function cancelCancelHold() { clearTimeout(cancelHoldTimer); cancelLongPressed = false; }
+cancelKey.addEventListener('touchstart', (e) => { e.preventDefault(); cancelTouchUsed = true; startCancelHold(); }, {passive:false});
+cancelKey.addEventListener('touchend', (e) => { e.preventDefault(); endCancelHold(); }, {passive:false});
+cancelKey.addEventListener('touchcancel', cancelCancelHold);
+cancelKey.addEventListener('mousedown', () => { if (cancelTouchUsed) return; startCancelHold(); });
+cancelKey.addEventListener('mouseup', () => { if (cancelTouchUsed) { cancelTouchUsed = false; return; } endCancelHold(); });
+cancelKey.addEventListener('mouseleave', cancelCancelHold);
+
+/* ===== КЛАВИАТУРА ===== */
+document.addEventListener('keydown', (e) => {
+  if (document.getElementById('settingsOverlay').classList.contains('show')) {
+    if (e.key === 'Escape') closeSettings();
+    return;
+  }
+  if (document.getElementById('unlockScreen').classList.contains('show')) {
+    if (e.key === 'Escape') {
+      if (document.getElementById('hsSettings').classList.contains('open')) closeHsSettings();
+      else if (document.getElementById('folderView').classList.contains('open')) closeFolder();
+      else closeHome();
+    }
+    return;
+  }
+  if (e.key >= '0' && e.key <= '9') pressKey(e.key);
+  else if (e.key === 'Backspace') deleteKey();
+  else if (e.key === 'Enter') sosShortPress();
+});
+
+
+/* ===== SAFE STORAGE / TEXT HELPERS =====
+   Technical hardening only: no UI/visual behavior changes. */
+const HOME_STATE_KEY = 'homeStateV1';
+const HOME_BG_KEY = 'homeBg';
+
+function safeStorageGet(key) {
+  try { return localStorage.getItem(key); }
+  catch (err) { return null; }
+}
+
+function safeStorageSet(key, value) {
+  try { localStorage.setItem(key, value); return true; }
+  catch (err) { return false; }
+}
+
+function safeStorageRemove(key) {
+  try { localStorage.removeItem(key); }
+  catch (err) {}
+}
+
+function safeJsonGet(key, fallback) {
+  const raw = safeStorageGet(key);
+  if (raw === null || raw === '') return fallback;
+  try {
+    const value = JSON.parse(raw);
+    return value === null || value === undefined ? fallback : value;
+  } catch (err) {
+    safeStorageRemove(key);
+    return fallback;
+  }
+}
+
+function safeJsonSet(key, value) {
+  try { return safeStorageSet(key, JSON.stringify(value)); }
+  catch (err) { return false; }
+}
+
+function safeIntGet(key, fallback) {
+  const value = parseInt(safeStorageGet(key), 10);
+  return Number.isFinite(value) ? value : fallback;
+}
+
+function escapeHTML(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function escapeAttr(value) { return escapeHTML(value); }
+
+function safeCssColor(value, fallback = '#333') {
+  const str = String(value || '').trim();
+  if (/^#[0-9a-f]{3,8}$/i.test(str)) return str;
+  if (/^rgba?\([0-9.,%\s]+\)$/i.test(str)) return str;
+  return fallback;
+}
+
+function isSafeImageSrc(value) {
+  return typeof value === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,/i.test(value);
+}
+
+function safeImageSrc(value) { return isSafeImageSrc(value) ? value : ''; }
+
+/* ===== SAFE IMAGE COMPRESSION =====
+   Technical hardening only: keep uploaded images visually the same, but store smaller DataURLs. */
+function fileToDataURL(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error || new Error('File read failed'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageFromDataURL(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Image decode failed'));
+    img.src = dataUrl;
+  });
+}
+
+function canvasToDataURL(canvas, mimeType, quality) {
+  try {
+    const out = canvas.toDataURL(mimeType, quality);
+    return isSafeImageSrc(out) ? out : canvas.toDataURL('image/png');
+  } catch (err) {
+    return canvas.toDataURL('image/png');
+  }
+}
+
+async function prepareImageDataURL(file, options = {}) {
+  if (!file || !file.type || !file.type.startsWith('image/')) return '';
+  const original = await fileToDataURL(file);
+  if (!isSafeImageSrc(original)) return '';
+
+  const maxSize = options.maxSize || 1600;
+  const quality = options.quality ?? 0.86;
+  const mimeType = options.mimeType || 'image/webp';
+
+  try {
+    const img = await loadImageFromDataURL(original);
+    const naturalWidth = img.naturalWidth || img.width || 1;
+    const naturalHeight = img.naturalHeight || img.height || 1;
+    const scale = Math.min(1, maxSize / Math.max(naturalWidth, naturalHeight));
+    const width = Math.max(1, Math.round(naturalWidth * scale));
+    const height = Math.max(1, Math.round(naturalHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return original;
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const optimized = canvasToDataURL(canvas, mimeType, quality);
+    return optimized && optimized.length < original.length ? optimized : original;
+  } catch (err) {
+    return original;
+  }
+}
+
+function loadSavedSettings() {
+  const lockBg = safeStorageGet('lockBg');
+  if (isSafeImageSrc(lockBg)) {
+    const wp = document.getElementById('wallpaper');
+    wp.style.backgroundImage = `url('${lockBg}')`;
+    wp.style.backgroundSize = 'cover'; wp.style.backgroundPosition = 'center';
+  }
+  const ks = safeStorageGet('keySize');
+  if (ks) {
+    document.documentElement.style.setProperty('--key-size', ks + 'px');
+    document.getElementById('sizeSlider').value = ks;
+    document.getElementById('sizeValue').textContent = ks + ' px';
+  }
+}
+
+/* ===== РАБОЧИЙ СТОЛ ===== */
+let apps = [
+  [
+    { name: "ФОТО📸", folder: true, badge: 0, items: [
+        { bg: "#ff5ea0", emoji: "🌸", name: "Lightroom" },{ bg: "#222", emoji: "📷", name: "Halide" },
+        { bg: "#5c6bc0", emoji: "🎨", name: "Canva" },{ bg: "#000", emoji: "🐦", name: "Snap" },
+        { bg: "#1ec773", emoji: "📈", name: "Edit" },{ bg: "#8e6bff", emoji: "✂️", name: "Cut" } ] },
+    { name: "СОЦ.СЕТИ📱", folder: true, badge: 27863, items: [
+        { bg: "#e1306c", emoji: "📷", name: "Instagram" },{ bg: "#29a9eb", emoji: "✈️", name: "Telegram" },
+        { bg: "#25d366", emoji: "💬", name: "WhatsApp" },{ bg: "#0077ff", emoji: "VK", name: "VK" },
+        { bg: "#000", emoji: "𝕏", name: "X" },{ bg: "#ff0000", emoji: "▶", name: "YouTube" } ] },
+    { name: "ВИДЕО🎬", folder: true, badge: 0, items: [
+        { bg: "#ff3b50", emoji: "🎞", name: "InShot" },{ bg: "#000", emoji: "✂️", name: "CapCut" } ] },
+    { name: "STORIES📰", folder: true, badge: 0, items: [
+        { bg: "#888", emoji: "📖", name: "Books" },{ bg: "#3949ab", emoji: "📰", name: "News" },
+        { bg: "#00897b", emoji: "📑", name: "Docs" } ] }
+  ],
+  [
+    { name: "🔍ПОИСК🔍", folder: true, badge: 29, items: [
+        { bg: "#0a84ff", emoji: "A", name: "Arc" },{ bg: "#fff", emoji: "G", name: "Google" },
+        { bg: "#1aa3ff", emoji: "🧭", name: "Safari" } ] },
+    { name: "МАГАЗИНЫ🛍️", folder: true, badge: 10, items: [
+        { bg: "#ff5252", emoji: "Д", name: "Дом" },{ bg: "#7b2cff", emoji: "wb", name: "WB" },
+        { bg: "#0a5cff", emoji: "oz", name: "Ozon" } ] },
+    { name: "НУЖНОЕ👀", folder: true, badge: 5, items: [
+        { bg: "#03a9f4", emoji: "☁️", name: "Cloud" },{ bg: "#27ae60", emoji: "💬", name: "Chat" },
+        { bg: "#34495e", emoji: "⚙️", name: "Tools" } ] },
+    { name: "ГОРОД🚦", folder: true, badge: 0, items: [
+        { bg: "#e74c3c", emoji: "F", name: "Fuel" },{ bg: "#27ae60", emoji: "💬", name: "Map" } ] }
+  ],
+  [
+    { name: "ФИНАНСЫ💰", folder: true, badge: 0, items: [
+        { bg: "#0a5cff", emoji: "РФ", name: "Госуслуги" },{ bg: "#16a085", emoji: "$", name: "Банк" } ] },
+    { name: "SmartHome", bg: "#f5c518", emoji: "🏠", img: null, badge: 0 },
+    { widget: true, percent: 90 }
+  ],
+  [
+    { name: "Т-Банк", bg: "#ffdd2d", emoji: "T", img: null, badge: 0 },
+    { name: "HitVPN", bg: "#1a1a1a", emoji: "✊", img: null, badge: 0 }
+  ],
+  [
+    { name: "ChatGPT", bg: "#ffffff", emoji: "🟢", img: null, badge: 0 },
+    { name: "STEPN", bg: "#2ecc71", emoji: "👟", img: null, badge: 0 }
+  ]
+];
+
+let dock = [
+  { name: "Телефон", bg: "#34c759", emoji: "📞", img: null, badge: 0 },
+  { name: "Сообщ.", bg: "#34c759", emoji: "💬", img: null, badge: 570 },
+  { name: "Камера", bg: "#3a3a3c", emoji: "📷", img: null, badge: 0 },
+  { name: "Почта", bg: "#ffffff", emoji: "✉️", img: null, badge: 2738 }
+];
+
+let openFolderPos = null;
+const phone = document.getElementById('phone');
+
+function restoreHomeState() {
+  const saved = safeJsonGet(HOME_STATE_KEY, null);
+  if (saved && Array.isArray(saved.apps) && Array.isArray(saved.dock)) {
+    apps = saved.apps;
+    dock = saved.dock;
+  }
+  const homeBg = safeStorageGet(HOME_BG_KEY);
+  if (isSafeImageSrc(homeBg)) {
+    phone.style.background = `#000 url('${homeBg}') center/cover no-repeat`;
+  }
+}
+
+function saveHomeState() {
+  safeJsonSet(HOME_STATE_KEY, { apps, dock });
+}
+
+restoreHomeState();
+
+let savedModes = safeJsonGet('triggerModes', null);
+if (!savedModes || !Array.isArray(savedModes) || savedModes.length === 0) savedModes = ['hold'];
+let triggerModes = new Set(savedModes);
+let triggerIcon = safeJsonGet('triggerIcon', null);
+
+let HOLD_MS = safeIntGet('holdDuration', 2000);
+let SCREEN_TAP_COUNT = safeIntGet('screenTapCount', 2);
+let ICON_TAP_COUNT = safeIntGet('iconTapCount', 3);
+let ICON_RESET = 600;
+
+let pressTimer = null, screenTaps = 0, screenTapTimer = null, iconTaps = 0, iconTimer = null;
+
+function saveModes() { safeJsonSet('triggerModes', [...triggerModes]); }
+
+/* ===== ВОЗВРАТ К ЭКРАНУ БЛОКИРОВКИ ===== */
+let savedLockModes = safeJsonGet('lockModes', null);
+if (!savedLockModes || !Array.isArray(savedLockModes)) savedLockModes = ['swipe'];
+let lockModes = new Set(savedLockModes);
+let lockIcon = safeJsonGet('lockIcon', null);
+
+let LOCK_TAP_COUNT = safeIntGet('lockTapCount', 3);
+let LOCK_ICON_TAP_COUNT = safeIntGet('lockIconTapCount', 2);
+
+let lockTaps = 0, lockTapTimer = null;
+let lockIconTaps = 0, lockIconTimer = null;
+let swipeStartY = null, swipeStartX = null, swipeStartTime = 0;
+
+function saveLockModes() { safeJsonSet('lockModes', [...lockModes]); }
+
+/* ===== ПОПЫТКИ ВВОДА НА ИКОНКАХ ===== */
+let passwordAttempts = safeJsonGet('passwordAttempts', []);
+let ATTEMPT_COUNT = safeIntGet('attemptCount', 2);
+let attemptTargets = safeJsonGet('attemptTargets', []);
+let choosingAttemptIndex = -1;
+
+function recordAttempt(code) {
+  passwordAttempts.unshift(code);
+  if (passwordAttempts.length > 5) passwordAttempts = passwordAttempts.slice(0, 5);
+  safeJsonSet('passwordAttempts', passwordAttempts);
+}
+
+function sameTarget(a, b) {
+  if (!a || !b) return false;
+  if (a.type !== b.type) return false;
+  if (a.type === 'app') return a.r === b.r && a.c === b.c;
+  if (a.type === 'dock') return a.i === b.i;
+  if (a.type === 'folder') return JSON.stringify(a.fpos) === JSON.stringify(b.fpos) && a.idx === b.idx;
+  return false;
+}
+
+function targetLabel(pos) {
+  if (!pos) return 'не выбрана';
+  const cell = getCell(pos);
+  return cell ? (cell.name || 'без имени') : 'не найдена';
+}
+
+function buildAttemptList() {
+  const list = document.getElementById('attemptList');
+  list.innerHTML = '';
+  for (let i = 0; i < ATTEMPT_COUNT; i++) {
+    const row = document.createElement('div');
+    row.className = 'attempt-row';
+    const numLabel = i === 0 ? 'Последняя' : (i === 1 ? 'Предпоследняя' : `${i + 1}-я с конца`);
+    row.innerHTML = `<span class="at-num">${escapeHTML(numLabel)}</span>
+      <span class="at-target">${escapeHTML(targetLabel(attemptTargets[i]))}</span>
+      <button class="at-btn">📌 Иконка</button>`;
+    row.querySelector('.at-btn').onclick = () => {
+      choosingAttemptIndex = i;
+      closeHsSettings();
+      phone.classList.add('choosing-attempt');
+    };
+    list.appendChild(row);
+  }
+}
+
+function assignAttemptIcon(pos) {
+  if (pos.type === 'folder') { alert('Целью может быть только иконка на главном экране или в доке.'); return; }
+  attemptTargets[choosingAttemptIndex] = pos;
+  safeJsonSet('attemptTargets', attemptTargets);
+  phone.classList.remove('choosing-attempt');
+  const idx = choosingAttemptIndex;
+  choosingAttemptIndex = -1;
+  const cell = getCell(pos);
+  alert(`Для попытки №${idx + 1} назначена иконка: ${cell?.name || 'без имени'}`);
+  renderHome();
+}
+
+function findIconElement(pos) {
+  const cells = pos.type === 'dock'
+    ? document.querySelectorAll('#dock .cell')
+        : document.querySelectorAll('#grid .cell');
+  for (const cell of cells) { if (sameTarget(cell._pos, pos)) return cell; }
+  return null;
+}
+
+function showAttemptBadges() {
+  document.querySelectorAll('.attempt-badge').forEach(b => b.remove());
+  document.querySelectorAll('.cell.has-attempt').forEach(c => c.classList.remove('has-attempt'));
+  for (let i = 0; i < ATTEMPT_COUNT; i++) {
+    const pos = attemptTargets[i];
+    const code = passwordAttempts[i];
+    if (!pos || !code) continue;
+    const iconEl = findIconElement(pos);
+    if (!iconEl) continue;
+    const badge = document.createElement('div');
+    badge.className = 'badge attempt-badge';
+    badge.textContent = code;
+    iconEl.classList.add('has-attempt');
+    iconEl.appendChild(badge);
+  }
+}
+
+function getCell(pos) {
+  if (!pos) return null;
+  if (pos.type === 'app') return apps[pos.r] ? apps[pos.r][pos.c] : null;
+  if (pos.type === 'dock') return dock[pos.i] || null;
+  if (pos.type === 'folder') {
+    const f = apps[pos.fpos.r] ? apps[pos.fpos.r][pos.fpos.c] : null;
+    return f && f.items ? f.items[pos.idx] : null;
+  }
+  return null;
+}
+
+/* ===== РЕНДЕР ГЛАВНОГО ЭКРАНА ===== */
+
+const IOS_SVG_ICONS = {
+  phone: `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.68.68 0 0 0 .178.643l2.457 2.457a.68.68 0 0 0 .644.178l2.189-.547a1.75 1.75 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.6 18.6 0 0 1-7.01-4.42 18.6 18.6 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877z"/></svg>`,
+  message: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 15c4.418 0 8-3.134 8-7s-3.582-7-8-7-8 3.134-8 7c0 1.76.743 3.37 1.97 4.6-.097 1.016-.417 2.13-.771 2.966-.079.186.074.394.273.362 2.256-.37 3.597-.938 4.18-1.234A9 9 0 0 0 8 15"/></svg>`,
+  camera: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10.5 8.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0"/><path d="M2 4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-1.172a2 2 0 0 1-1.414-.586l-.828-.828A2 2 0 0 0 9.172 2H6.828a2 2 0 0 0-1.414.586l-.828.828A2 2 0 0 1 3.172 4zm.5 2a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1m9 2.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0"/></svg>`,
+  mail: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M.05 3.555A2 2 0 0 1 2 2h12a2 2 0 0 1 1.95 1.555L8 8.414zM0 4.697v7.104l5.803-3.558zM6.761 8.83l-6.57 4.027A2 2 0 0 0 2 14h12a2 2 0 0 0 1.808-1.144l-6.57-4.027L8 9.586zm3.436-.586L16 11.801V4.697z"/></svg>`,
+  search: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/></svg>`,
+  gear: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/></svg>`,
+  home: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 14.5v-3.505c0-.245.25-.495.5-.495h2c.25 0 .5.25.5.5v3.5a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5v-7a.5.5 0 0 0-.146-.354L13 5.793V2.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v1.293L8.354 1.146a.5.5 0 0 0-.708 0l-6 6A.5.5 0 0 0 1.5 7.5v7a.5.5 0 0 0 .5.5h4a.5.5 0 0 0 .5-.5"/></svg>`,
+  palette: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.433 10.07C14.133 10.585 16 11.15 16 8a8 8 0 1 0-8 8c1.996 0 1.826-1.504 1.649-3.08-.124-1.101-.252-2.237.351-2.92.465-.527 1.42-.237 2.433.07M8 5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3m4.5 3a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3M5 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m.5 6.5a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3"/></svg>`,
+  cut: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5c-.614-.884-.074-1.962.858-2.5L8 7.226 11.642 1c.932.538 1.472 1.616.858 2.5L8.81 8.61l1.556 2.661a2.5 2.5 0 1 1-.794.637L8 9.73l-1.572 2.177a2.5 2.5 0 1 1-.794-.637L7.19 8.61zm2.5 10a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0m7 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0"/></svg>`,
+  send: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M15.964.686a.5.5 0 0 0-.65-.65L.767 5.855H.766l-.452.18a.5.5 0 0 0-.082.887l.41.26.001.002 4.995 3.178 3.178 4.995.002.002.26.41a.5.5 0 0 0 .886-.083zm-1.833 1.89L6.637 10.07l-.215-.338a.5.5 0 0 0-.154-.154l-.338-.215 7.494-7.494 1.178-.471z"/></svg>`,
+  play: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393"/></svg>`,
+  video: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 1a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1zm4 0v6h8V1zm8 8H4v6h8zM1 1v2h2V1zm2 3H1v2h2zM1 7v2h2V7zm2 3H1v2h2zm-2 3v2h2v-2zM15 1h-2v2h2zm-2 3v2h2V4zm2 3h-2v2h2zm-2 3v2h2v-2zm2 3h-2v2h2z"/></svg>`,
+  book: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.783C7.015.936 5.587.81 4.287.94c-1.514.153-3.042.672-3.994 1.105A.5.5 0 0 0 0 2.5v11a.5.5 0 0 0 .707.455c.882-.4 2.303-.881 3.68-1.02 1.409-.142 2.59.087 3.223.877a.5.5 0 0 0 .78 0c.633-.79 1.814-1.019 3.222-.877 1.378.139 2.8.62 3.681 1.02A.5.5 0 0 0 16 13.5v-11a.5.5 0 0 0-.293-.455c-.952-.433-2.48-.952-3.994-1.105C10.413.809 8.985.936 8 1.783"/></svg>`,
+  news: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 2.5A1.5 1.5 0 0 1 1.5 1h11A1.5 1.5 0 0 1 14 2.5v10.528c0 .3-.05.654-.238.972h.738a.5.5 0 0 0 .5-.5v-9a.5.5 0 0 1 1 0v9a1.5 1.5 0 0 1-1.5 1.5H1.497A1.497 1.497 0 0 1 0 13.5zM12 14c.37 0 .654-.211.853-.441.092-.106.147-.279.147-.531V2.5a.5.5 0 0 0-.5-.5h-11a.5.5 0 0 0-.5.5v11c0 .278.223.5.497.5z"/><path d="M2 3h10v2H2zm0 3h4v3H2zm0 4h4v1H2zm0 2h4v1H2zm5-6h2v1H7zm3 0h2v1h-2zM7 8h2v1H7zm3 0h2v1h-2zm-3 2h2v1H7zm3 0h2v1h-2zm-3 2h2v1H7zm3 0h2v1h-2z"/></svg>`,
+  doc: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.293 0H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V4.707A1 1 0 0 0 13.707 4L10 .293A1 1 0 0 0 9.293 0M9.5 3.5v-2l3 3h-2a1 1 0 0 1-1-1M4.5 9a.5.5 0 0 1 0-1h7a.5.5 0 0 1 0 1zM4 10.5a.5.5 0 0 1 .5-.5h7a.5.5 0 0 1 0 1h-7a.5.5 0 0 1-.5-.5m.5 2.5a.5.5 0 0 1 0-1h4a.5.5 0 0 1 0 1z"/></svg>`,
+  compass: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M15.5 8.516a7.5 7.5 0 1 1-9.462-7.24A1 1 0 0 1 7 0h2a1 1 0 0 1 .962 1.276 7.5 7.5 0 0 1 5.538 7.24m-3.61-3.905L6.94 7.439 4.11 12.39l4.95-2.828 2.828-4.95z"/></svg>`,
+  shop: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1a2.5 2.5 0 0 1 2.5 2.5V4h-5v-.5A2.5 2.5 0 0 1 8 1m3.5 3v-.5a3.5 3.5 0 1 0-7 0V4H1v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V4z"/></svg>`,
+  cloud: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.406 3.342A5.53 5.53 0 0 1 8 2c2.69 0 4.923 2 5.166 4.579C14.758 6.804 16 8.137 16 9.773 16 11.569 14.502 13 12.687 13H3.781C1.708 13 0 11.366 0 9.318c0-1.763 1.266-3.223 2.942-3.593.143-.863.698-1.723 1.464-2.383"/></svg>`,
+  map: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 16s6-5.686 6-10A6 6 0 0 0 2 6c0 4.314 6 10 6 10m0-7a3 3 0 1 1 0-6 3 3 0 0 1 0 6"/></svg>`,
+  bank: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.277.084a.5.5 0 0 0-.554 0l-7.5 5A.5.5 0 0 0 .5 6h1.875v7H1.5a.5.5 0 0 0 0 1h13a.5.5 0 1 0 0-1h-.875V6H15.5a.5.5 0 0 0 .277-.916zM12.375 6v7h-1.25V6zm-2.5 0v7h-1.25V6zm-2.5 0v7h-1.25V6zm-2.5 0v7h-1.25V6zM8 4a1 1 0 1 1 0-2 1 1 0 0 1 0 2M.5 15a.5.5 0 0 0 0 1h15a.5.5 0 1 0 0-1z"/></svg>`,
+  card: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1H0zm0 3v5a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zm3 2h1a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1"/></svg>`,
+  vpn: `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M8 0c-.69 0-1.843.265-2.928.56-1.11.3-2.229.655-2.887.87a1.54 1.54 0 0 0-1.044 1.262c-.596 4.477.787 7.795 2.465 9.99a11.8 11.8 0 0 0 2.517 2.453c.386.273.744.482 1.048.625.28.132.581.24.829.24s.548-.108.829-.24a7 7 0 0 0 1.048-.625 11.8 11.8 0 0 0 2.517-2.453c1.678-2.195 3.061-5.513 2.465-9.99a1.54 1.54 0 0 0-1.044-1.263 63 63 0 0 0-2.887-.87C9.843.266 8.69 0 8 0m0 5a1.5 1.5 0 0 1 .5 2.915l.385 1.99a.5.5 0 0 1-.491.595h-.788a.5.5 0 0 1-.49-.595l.384-1.99A1.5 1.5 0 0 1 8 5"/></svg>`,
+  ai: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 12.5a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5M3 8.062C3 6.76 4.235 5.765 5.53 5.886a26.6 26.6 0 0 0 4.94 0C11.765 5.765 13 6.76 13 8.062v1.157a.93.93 0 0 1-.765.935c-.845.147-2.34.346-4.235.346s-3.39-.2-4.235-.346A.93.93 0 0 1 3 9.219zm4.542-.827a.25.25 0 0 0-.217.068l-.92.9a25 25 0 0 1-1.871-.183.25.25 0 0 0-.068.495c.55.076 1.232.149 2.02.193a.25.25 0 0 0 .189-.071l.754-.736.847 1.71a.25.25 0 0 0 .404.062l.932-.97a25 25 0 0 0 1.922-.188.25.25 0 0 0-.068-.495c-.538.074-1.207.145-1.98.189a.25.25 0 0 0-.166.076l-.754.785-.842-1.7a.25.25 0 0 0-.182-.135"/><path d="M8.5 1.866a1 1 0 1 0-1 0V3h-2A4.5 4.5 0 0 0 1 7.5V8a1 1 0 0 0-1 1v2a1 1 0 0 0 1 1v1a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1v-.5A4.5 4.5 0 0 0 10.5 3h-2zM14 7.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5A3.5 3.5 0 0 1 5.5 4h5A3.5 3.5 0 0 1 14 7.5"/></svg>`,
+  stepn: `<svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M6 2a.5.5 0 0 1 .47.33L10 12.036l1.53-4.208A.5.5 0 0 1 12 7.5h3.5a.5.5 0 0 1 0 1h-3.15l-1.88 5.17a.5.5 0 0 1-.94 0L6 3.964 4.47 8.171A.5.5 0 0 1 4 8.5H.5a.5.5 0 0 1 0-1h3.15l1.88-5.17A.5.5 0 0 1 6 2"/></svg>`
+};
+IOS_SVG_ICONS.photo = IOS_SVG_ICONS.camera;
+IOS_SVG_ICONS.tools = IOS_SVG_ICONS.gear;
+
+function iosIconKey(item) {
+  const name = String(item?.name || '').toLowerCase();
+  const emoji = String(item?.emoji || '').toLowerCase();
+  const hay = `${name} ${emoji}`;
+  if (/телефон|phone|📞/.test(hay)) return 'phone';
+  if (/сообщ|message|whatsapp|chat|💬/.test(hay)) return 'message';
+  if (/камера|camera|halide|instagram|snap|📷/.test(hay)) return 'camera';
+  if (/почта|mail|email|✉/.test(hay)) return 'mail';
+  if (/фото|lightroom|🌸/.test(hay)) return 'photo';
+  if (/canva|palette|🎨/.test(hay)) return 'palette';
+  if (/cut|capcut|scissor|✂/.test(hay)) return 'cut';
+  if (/telegram|✈/.test(hay)) return 'send';
+  if (/youtube|▶/.test(hay)) return 'play';
+  if (/видео|inshot|film|🎬|🎞/.test(hay)) return 'video';
+  if (/books|book|📖/.test(hay)) return 'book';
+  if (/news|stories|📰/.test(hay)) return 'news';
+  if (/docs|doc|📑/.test(hay)) return 'doc';
+  if (/поиск|safari|arc|google|browser|🧭|🔍/.test(hay)) return 'compass';
+  if (/магазин|shop|wb|ozon|дом|bag|🛍/.test(hay)) return 'shop';
+  if (/cloud|☁/.test(hay)) return 'cloud';
+  if (/tools|setting|gear|⚙/.test(hay)) return 'tools';
+  if (/город|map|fuel|🚦|f$/.test(hay)) return 'map';
+  if (/финанс|банк|госуслуги|bank|\$|рф/.test(hay)) return 'bank';
+  if (/smarthome|home|🏠/.test(hay)) return 'home';
+  if (/т-банк|t-bank|credit|card/.test(hay)) return 'card';
+  if (/hitvpn|vpn|shield|✊/.test(hay)) return 'vpn';
+  if (/chatgpt|gpt|ai|🟢/.test(hay)) return 'ai';
+  if (/stepn|👟/.test(hay)) return 'stepn';
+  if (/edit|pencil|📈/.test(hay)) return 'palette';
+  return null;
+}
+
+function iosTextGlyph(item) {
+  const raw = String(item?.emoji || item?.name || '');
+  if (!raw) return '•';
+  return raw.length > 2 ? raw.slice(0, 2) : raw;
+}
+
+function makeIconHTML(item) {
+  const bg = safeCssColor(item.bg || '#333');
+  const img = safeImageSrc(item.img);
+  if (img) return `<div class="icon" style="background:${bg}"><img src="${escapeAttr(img)}"></div>`;
+  const key = iosIconKey(item);
+  if (key && IOS_SVG_ICONS[key]) {
+    return `<div class="icon ios-app-icon ios-${key}">${IOS_SVG_ICONS[key]}</div>`;
+  }
+  return `<div class="icon ios-app-icon ios-text-glyph ios-default" style="background:${bg}"><span class="ios-letter">${escapeHTML(iosTextGlyph(item))}</span></div>`;
+}
+
+function makeFolderHTML(item) {
+  let mini = '';
+  const items = (item.items || []).slice(0, 9);
+  for (const it of items) {
+    const bg = safeCssColor(it.bg || '#333');
+    const img = safeImageSrc(it.img);
+    const key = iosIconKey(it);
+    if (img) mini += `<div class="mini" style="background:${bg}"><img src="${escapeAttr(img)}"></div>`;
+    else if (key && IOS_SVG_ICONS[key]) mini += `<div class="mini ios-mini-icon ios-${key}">${IOS_SVG_ICONS[key]}</div>`;
+    else mini += `<div class="mini ios-mini-icon ios-mini-text ios-default" style="background:${bg}">${escapeHTML(iosTextGlyph(it))}</div>`;
+  }
+  return `<div class="folder">${mini}</div>`;
+}
+
+function attachCellEvents(cell, pos) {
+  cell._pos = pos;
+  const item = getCell(pos);
+  cell.addEventListener('click', (e) => {
+    if (phone.classList.contains('choosing-trigger')) { assignTriggerIcon(pos); return; }
+    if (phone.classList.contains('choosing-attempt')) { assignAttemptIcon(pos); return; }
+    if (phone.classList.contains('choosing-lock')) { assignLockIcon(pos); return; }
+    if (phone.classList.contains('edit')) return;
+    if (triggerIcon && sameTarget(triggerIcon, pos)) { handleTriggerIconTap(); return; }
+    if (lockIcon && sameTarget(lockIcon, pos)) { handleLockIconTap(); return; }
+    if (item && item.folder) openFolder(pos);
+  });
+}
+
+function buildCell(item, pos) {
+  const cell = document.createElement('div');
+  cell.className = 'cell';
+  if (item.folder) cell.classList.add('folder-cell');
+  cell.innerHTML = (item.folder ? makeFolderHTML(item) : makeIconHTML(item)) +
+    `<div class="label">${escapeHTML(item.name || '')}</div>`;
+  if (item.badge > 0) {
+    const b = document.createElement('div');
+    b.className = 'badge';
+    b.textContent = item.badge > 999 ? '999+' : item.badge;
+    cell.appendChild(b);
+  }
+  if (phone.classList.contains('edit')) {
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    tools.innerHTML = `<button title="фото">🖼</button><button title="имя">✏️</button><button title="удалить">✕</button>`;
+    const btns = tools.querySelectorAll('button');
+    btns[0].onclick = (e) => { e.stopPropagation(); editIconPhoto(pos); };
+    btns[1].onclick = (e) => { e.stopPropagation(); editIconName(pos); };
+    btns[2].onclick = (e) => { e.stopPropagation(); deleteIcon(pos); };
+    cell.appendChild(tools);
+  }
+  attachCellEvents(cell, pos);
+  return cell;
+}
+
+function renderHome() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  apps.forEach((row, r) => {
+    const rowEl = document.createElement('div');
+    rowEl.className = 'row';
+    row.forEach((item, c) => {
+      if (item.widget) {
+        const w = document.createElement('div');
+        w.className = 'widget cell widget-cell';
+        w.innerHTML = `<div class="ring"><div class="phone-ico">📱</div></div>
+          <div class="pct">${item.percent||90}%</div><div class="ttl">Заряд</div>`;
+        rowEl.appendChild(w);
+      } else {
+        rowEl.appendChild(buildCell(item, { type:'app', r, c }));
+      }
+    });
+    if (phone.classList.contains('edit')) {
+      const add = document.createElement('div');
+      add.className = 'add-cell';
+      add.textContent = '+';
+      add.onclick = () => addIcon(r);
+      rowEl.appendChild(add);
+    }
+    grid.appendChild(rowEl);
+  });
+
+  const dockEl = document.getElementById('dock');
+  dockEl.innerHTML = '';
+  dock.forEach((item, i) => dockEl.appendChild(buildCell(item, { type:'dock', i })));
+
+  showAttemptBadges();
+}
+
+/* ===== ПАПКИ ===== */
+function openFolder(pos) {
+  openFolderPos = pos;
+  const folder = getCell(pos);
+  document.getElementById('folderTitle').textContent = folder.name || 'Папка';
+  const box = document.getElementById('folderBox');
+  box.innerHTML = '';
+  (folder.items || []).forEach((it, idx) => {
+    box.appendChild(buildCell(it, { type:'folder', fpos:pos, idx }));
+  });
+  document.getElementById('folderView').classList.add('open');
+}
+function closeFolder() {
+  document.getElementById('folderView').classList.remove('open');
+  openFolderPos = null;
+}
+document.getElementById('folderView').addEventListener('click', (e) => {
+  if (e.target.id === 'folderView') closeFolder();
+});
+
+/* ===== РЕДАКТИРОВАНИЕ ИКОНОК ===== */
+let photoTargetPos = null;
+const hsIconInput = document.getElementById('hsIconInput');
+hsIconInput.addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !photoTargetPos || !file.type || !file.type.startsWith('image/')) return;
+  try {
+    const imageData = await prepareImageDataURL(file, { maxSize: 512, quality: 0.88 });
+    if (!imageData) return;
+    const item = getCell(photoTargetPos);
+    if (item) item.img = imageData;
+    saveHomeState();
+    if (openFolderPos) openFolder(openFolderPos);
+    renderHome();
+    photoTargetPos = null;
+  } finally {
+    e.target.value = '';
+  }
+});
+function editIconPhoto(pos) { photoTargetPos = pos; hsIconInput.click(); }
+function editIconName(pos) {
+  const item = getCell(pos);
+  const nn = prompt('Введите название:', item.name || '');
+  if (nn !== null) { item.name = nn; saveHomeState(); if (openFolderPos) openFolder(openFolderPos); renderHome(); }
+}
+function deleteIcon(pos) {
+  if (!confirm('Удалить иконку?')) return;
+  if (pos.type === 'app') apps[pos.r].splice(pos.c, 1);
+  else if (pos.type === 'dock') dock.splice(pos.i, 1);
+  else if (pos.type === 'folder') getCell(pos.fpos).items.splice(pos.idx, 1);
+  saveHomeState();
+  if (openFolderPos) openFolder(openFolderPos);
+  renderHome();
+}
+function addIcon(r) {
+  const name = prompt('Название новой иконки:', 'Новое');
+  if (name === null) return;
+  apps[r].push({ name, bg:'#'+Math.floor(Math.random()*16777215).toString(16).padStart(6,'0'), emoji:'📱', badge:0 });
+  saveHomeState();
+  renderHome();
+}
+
+/* ===== ТРИГГЕРЫ — ГЛОБАЛЬНЫЕ ОБРАБОТЧИКИ (вешаются ОДИН раз) =====
+   ИСПРАВЛЕНИЕ: раньше обработчики добавлялись при каждой разблокировке
+   через addEventListener и накапливались, ломая возврат. Теперь — один раз. */
+function isBusy() {
+  return phone.classList.contains('edit') ||
+         phone.classList.contains('choosing-trigger') ||
+         phone.classList.contains('choosing-attempt') ||
+         phone.classList.contains('choosing-lock') ||
+         document.getElementById('hsSettings').classList.contains('open');
+}
+
+phone.addEventListener('pointerdown', (e) => {
+  if (isBusy()) return;
+  swipeStartY = e.clientY;
+  swipeStartX = e.clientX;
+  swipeStartTime = Date.now();
+  if (triggerModes.has('hold')) {
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => { if (!isBusy()) openHsSettings(); }, HOLD_MS);
+  }
+}, true);
+
+phone.addEventListener('pointermove', (e) => {
+  // если палец сильно сместился — отменяем долгое нажатие
+  if (swipeStartY !== null) {
+    const dy = Math.abs(e.clientY - swipeStartY);
+    const dx = Math.abs(e.clientX - swipeStartX);
+    if (dy > 12 || dx > 12) clearTimeout(pressTimer);
+  }
+});
+
+phone.addEventListener('pointerup', (e) => {
+  clearTimeout(pressTimer);
+  if (isBusy()) { swipeStartY = null; return; }
+  if (document.getElementById('folderView').classList.contains('open')) { swipeStartY = null; return; }
+
+  // СВАЙП ВНИЗ — возврат к экрану блокировки
+  if (swipeStartY !== null && lockModes.has('swipe')) {
+    const dy = e.clientY - swipeStartY;
+    const dx = Math.abs(e.clientX - swipeStartX);
+    const dt = Date.now() - swipeStartTime;
+    // свайп от верхней части экрана, заметный вниз, не слишком вбок, достаточно быстрый
+    if (dy > 70 && dx < 90 && swipeStartY < 160 && dt < 800) {
+      swipeStartY = null;
+      closeHome();
+      return;
+    }
+  }
+  swipeStartY = null;
+});
+
+phone.addEventListener('pointercancel', () => { clearTimeout(pressTimer); swipeStartY = null; });
+
+phone.addEventListener('click', (e) => {
+  if (isBusy()) return;
+  if (document.getElementById('folderView').classList.contains('open')) return;
+
+  // МНОЖЕСТВЕННОЕ НАЖАТИЕ — вызов настроек
+  if (triggerModes.has('double')) {
+    screenTaps++;
+    clearTimeout(screenTapTimer);
+    if (screenTaps >= SCREEN_TAP_COUNT) {
+      screenTaps = 0;
+      openHsSettings();
+      return;
+    }
+    screenTapTimer = setTimeout(() => screenTaps = 0, 600);
+  }
+
+  // МНОЖЕСТВЕННОЕ НАЖАТИЕ — возврат к блокировке
+  if (lockModes.has('taps')) {
+    lockTaps++;
+    clearTimeout(lockTapTimer);
+    if (lockTaps >= LOCK_TAP_COUNT) {
+      lockTaps = 0;
+      closeHome();
+      return;
+    }
+    lockTapTimer = setTimeout(() => lockTaps = 0, 600);
+  }
+});
+
+function handleTriggerIconTap() {
+  if (!triggerModes.has('corner')) {
+    const it = getCell(triggerIcon);
+    if (it && it.folder) openFolder(triggerIcon);
+    return;
+  }
+  iconTaps++;
+  clearTimeout(iconTimer);
+  if (iconTaps >= ICON_TAP_COUNT) { iconTaps = 0; openHsSettings(); return; }
+  iconTimer = setTimeout(() => iconTaps = 0, ICON_RESET);
+}
+
+function handleLockIconTap() {
+  if (!lockModes.has('icon')) {
+    const it = getCell(lockIcon);
+    if (it && it.folder) openFolder(lockIcon);
+    return;
+  }
+  lockIconTaps++;
+  clearTimeout(lockIconTimer);
+  if (lockIconTaps >= LOCK_ICON_TAP_COUNT) { lockIconTaps = 0; closeHome(); return; }
+  lockIconTimer = setTimeout(() => lockIconTaps = 0, ICON_RESET);
+}
+
+function assignTriggerIcon(pos) {
+  if (pos.type === 'folder') { alert('Выберите иконку на главном экране или в доке.'); return; }
+  triggerIcon = pos;
+  safeJsonSet('triggerIcon', pos);
+  phone.classList.remove('choosing-trigger');
+  const cell = getCell(pos);
+  alert(`Иконка-триггер назначена: ${cell?.name || 'без имени'}`);
+}
+
+function assignLockIcon(pos) {
+  if (pos.type === 'folder') { alert('Выберите иконку на главном экране или в доке.'); return; }
+  lockIcon = pos;
+  safeJsonSet('lockIcon', pos);
+  phone.classList.remove('choosing-lock');
+  const cell = getCell(pos);
+  alert(`Иконка блокировки назначена: ${cell?.name || 'без имени'}`);
+}
+
+/* ===== НАСТРОЙКИ РАБОЧЕГО СТОЛА ===== */
+function openHsSettings() {
+  refreshTriggerUI();
+  refreshLockUI();
+  document.getElementById('inAttemptCount').value = ATTEMPT_COUNT;
+  buildAttemptList();
+  document.getElementById('hsSettings').classList.add('open');
+}
+function closeHsSettings() { document.getElementById('hsSettings').classList.remove('open'); }
+
+function refreshTriggerUI() {
+  document.getElementById('tgHold').classList.toggle('on', triggerModes.has('hold'));
+  document.getElementById('tgDouble').classList.toggle('on', triggerModes.has('double'));
+  document.getElementById('tgCorner').classList.toggle('on', triggerModes.has('corner'));
+  document.getElementById('triggerGroup').classList.toggle('show-choose', triggerModes.has('corner'));
+  document.getElementById('cfgHold').classList.toggle('show', triggerModes.has('hold'));
+  document.getElementById('cfgDouble').classList.toggle('show', triggerModes.has('double'));
+  document.getElementById('cfgCorner').classList.toggle('show', triggerModes.has('corner'));
+  document.getElementById('holdDuration').textContent = 'Длительность: ' + (HOLD_MS/1000) + ' сек';
+  document.getElementById('tapCount').textContent = 'Количество: ' + SCREEN_TAP_COUNT + ' нажатия';
+  document.getElementById('iconTapCount').textContent = 'Количество: ' + ICON_TAP_COUNT + ' нажатия';
+  document.getElementById('inHold').value = HOLD_MS/1000;
+  document.getElementById('inDouble').value = SCREEN_TAP_COUNT;
+  document.getElementById('inCorner').value = ICON_TAP_COUNT;
+}
+
+function refreshLockUI() {
+  document.getElementById('tgLockSwipe').classList.toggle('on', lockModes.has('swipe'));
+  document.getElementById('tgLockTaps').classList.toggle('on', lockModes.has('taps'));
+  document.getElementById('tgLockIcon').classList.toggle('on', lockModes.has('icon'));
+  document.getElementById('lockGroup').classList.toggle('show-choose', lockModes.has('icon'));
+  document.getElementById('cfgLockTaps').classList.toggle('show', lockModes.has('taps'));
+  document.getElementById('cfgLockIcon').classList.toggle('show', lockModes.has('icon'));
+  document.getElementById('lockTapCount').textContent = 'Количество: ' + LOCK_TAP_COUNT + ' нажатия';
+  document.getElementById('lockIconTapCount').textContent = 'Количество: ' + LOCK_ICON_TAP_COUNT + ' нажатия';
+  document.getElementById('inLockTaps').value = LOCK_TAP_COUNT;
+  document.getElementById('inLockIcon').value = LOCK_ICON_TAP_COUNT;
+}
+
+document.querySelectorAll('.trigger-opt').forEach(row => {
+  row.addEventListener('click', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.classList.contains('ci-save')) return;
+    const mode = row.dataset.mode;
+    if (triggerModes.has(mode)) triggerModes.delete(mode); else triggerModes.add(mode);
+    if (triggerModes.size === 0) triggerModes.add('hold');
+    saveModes();
+    refreshTriggerUI();
+  });
+});
+
+document.querySelectorAll('.lock-opt').forEach(row => {
+  row.addEventListener('click', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.classList.contains('ci-save')) return;
+    const mode = row.dataset.mode;
+    if (lockModes.has(mode)) lockModes.delete(mode); else lockModes.add(mode);
+    saveLockModes();
+    refreshLockUI();
+  });
+});
+
+document.querySelectorAll('.ci-save').forEach(btn => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const type = btn.dataset.save;
+    if (type === 'hold') {
+      let v = parseFloat(document.getElementById('inHold').value);
+      if (isNaN(v) || v < 0.5 || v > 5) { alert('Введите от 0.5 до 5 секунд'); return; }
+      HOLD_MS = v * 1000; safeStorageSet('holdDuration', HOLD_MS);
+    } else if (type === 'double') {
+      let v = parseInt(document.getElementById('inDouble').value);
+      if (isNaN(v) || v < 2 || v > 5) { alert('Введите от 2 до 5'); return; }
+      SCREEN_TAP_COUNT = v; safeStorageSet('screenTapCount', v);
+    } else if (type === 'corner') {
+      let v = parseInt(document.getElementById('inCorner').value);
+      if (isNaN(v) || v < 2 || v > 5) { alert('Введите от 2 до 5'); return; }
+      ICON_TAP_COUNT = v; safeStorageSet('iconTapCount', v);
+    } else if (type === 'locktaps') {
+      let v = parseInt(document.getElementById('inLockTaps').value);
+      if (isNaN(v) || v < 2 || v > 6) { alert('Введите от 2 до 6'); return; }
+      LOCK_TAP_COUNT = v; safeStorageSet('lockTapCount', v);
+    } else if (type === 'lockicon') {
+      let v = parseInt(document.getElementById('inLockIcon').value);
+      if (isNaN(v) || v < 2 || v > 5) { alert('Введите от 2 до 5'); return; }
+      LOCK_ICON_TAP_COUNT = v; safeStorageSet('lockIconTapCount', v);
+    }
+    refreshTriggerUI(); refreshLockUI();
+    btn.textContent = '✓'; setTimeout(() => btn.textContent = 'OK', 800);
+  });
+});
+
+document.getElementById('chooseIconBtn').addEventListener('click', () => {
+  closeHsSettings(); phone.classList.add('choosing-trigger');
+});
+document.getElementById('chooseLockIconBtn').addEventListener('click', () => {
+  closeHsSettings(); phone.classList.add('choosing-lock');
+});
+
+document.getElementById('rowEdit').addEventListener('click', () => {
+  phone.classList.toggle('edit');
+  document.getElementById('tgEdit').classList.toggle('on', phone.classList.contains('edit'));
+  renderHome();
+});
+document.getElementById('rowBadges').addEventListener('click', () => {
+  const tg = document.getElementById('tgBadges');
+  tg.classList.toggle('on');
+  phone.classList.toggle('no-badges', !tg.classList.contains('on'));
+});
+document.getElementById('rowBg').addEventListener('click', () => {
+  document.getElementById('hsBgInput').click();
+});
+document.getElementById('hsBgInput').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file || !file.type || !file.type.startsWith('image/')) return;
+  try {
+    const imageData = await prepareImageDataURL(file, { maxSize: 1600, quality: 0.86 });
+    if (!imageData) return;
+    phone.style.background = `#000 url('${imageData}') center/cover no-repeat`;
+    safeStorageSet(HOME_BG_KEY, imageData);
+  } finally {
+    e.target.value = '';
+  }
+});
+
+document.getElementById('saveAttemptCount').addEventListener('click', () => {
+  let v = parseInt(document.getElementById('inAttemptCount').value);
+  if (isNaN(v) || v < 1 || v > 5) { alert('Введите от 1 до 5'); return; }
+  ATTEMPT_COUNT = v; safeStorageSet('attemptCount', v);
+  buildAttemptList(); showAttemptBadges();
+  const b = document.getElementById('saveAttemptCount');
+  b.textContent = '✓'; setTimeout(() => b.textContent = 'OK', 800);
+});
+document.getElementById('clearAttempts').addEventListener('click', () => {
+  if (!confirm('Очистить историю попыток?')) return;
+  passwordAttempts = []; safeStorageRemove('passwordAttempts');
+  showAttemptBadges();
+});
+
+document.getElementById('closeSet').addEventListener('click', closeHsSettings);
+
+/* ===== ИНИЦИАЛИЗАЦИЯ ===== */
+loadSavedSettings();
+</script>
+<script>
+(function () {
+  if (!('serviceWorker' in navigator)) return;
+
+  var hasReloadedForController = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', function () {
+    if (hasReloadedForController) return;
+    hasReloadedForController = true;
+    window.location.reload();
+  });
+
+  function askWaitingWorkerToActivate(registration) {
+    if (!registration || !registration.waiting) return;
+    registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+  }
+
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('./sw.js').then(function (registration) {
+      askWaitingWorkerToActivate(registration);
+
+      registration.addEventListener('updatefound', function () {
+        var newWorker = registration.installing;
+        if (!newWorker) return;
+
+        newWorker.addEventListener('statechange', function () {
+          if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            newWorker.postMessage({ type: 'SKIP_WAITING' });
+          }
+        });
+      });
+
+      if (typeof registration.update === 'function') {
+        setTimeout(function () {
+          registration.update().catch(function () {});
+        }, 2500);
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            registration.update().catch(function () {});
+          }
+        });
+      }
+    }).catch(function () {});
+  });
+})();
+</script>
+</body>
+</html>
